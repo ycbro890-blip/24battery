@@ -668,11 +668,11 @@
       <div class="muted" style="margin-bottom:8px;">점프설정 탭에서 수정한 단가가 실시간 반영됩니다.</div>
       <div id="jumpPriceSummaryList"></div>
     </div>
-
-    <div style="margin-bottom:10px;">
-      <select id="priceSpecFilter" class="form-control" style="width:100%; padding:10px 12px; font-size:13.5px; font-weight:700;" onchange="highlightPriceSpec(this.value)">
+    <div style="margin-bottom:10px; display:flex; gap:8px; align-items:center;">
+      <select id="priceSpecFilter" class="form-control" style="flex:1; padding:10px 12px; font-size:13.5px; font-weight:700;" onchange="highlightPriceSpec(this.value)">
         <option value="">전체 규격 보기</option>
       </select>
+      <button type="button" class="btn btn-primary btn-sm" style="white-space:nowrap; height:40px; padding:0 12px;" onclick="addPriceSpec()">+ 항목 추가</button>
     </div>
     <div id="priceList"></div>
   </section>
@@ -2208,7 +2208,10 @@ const FIREBASE_CONFIG = {
       var cardStyle = isSel ? ' style="background:#fef3c7; border:2px solid #f59e0b; box-shadow:0 4px 12px rgba(245,158,11,0.18);"' : '';
       return '<div class="price-card" id="priceCard-' + esc(spec) + '"' + cardStyle + '>' +
         '<div class="row-between">' +
-          '<strong style="font-size:15px;">' + esc(spec) + (isSel ? ' <span class="badge b-work">선택됨</span>' : '') + '</strong>' +
+          '<div style="display:flex; align-items:center; gap:6px;">' +
+            '<strong style="font-size:15px;">' + esc(spec) + (isSel ? ' <span class="badge b-work">선택됨</span>' : '') + '</strong>' +
+            (canEdit ? '<button type="button" class="inv-mini-btn del" style="padding:2px 6px; font-size:10px;" onclick="deletePriceSpec(\'' + esc(spec) + '\')">삭제</button>' : '') +
+          '</div>' +
           '<span class="margin-badge" id="marginBadge-' + spec + '">마진 ' + fmtWon(margin) + '</span>' +
         '</div>' +
         '<div class="price-grid">' +
@@ -2234,6 +2237,53 @@ const FIREBASE_CONFIG = {
     priceSaveTimer = setTimeout(function() {
       saveDB();
     }, 600);
+  };
+
+  window.addPriceSpec = function() {
+    if (!hasPerm('editPrice')) {
+      showToast('단가표 수정 권한이 필요합니다.');
+      return;
+    }
+    openInvInputModal('단가표 항목 추가', '새 배터리 규격명', '', '예: 120L, DIN100', function(name) {
+      syncInvMeta();
+      if (db.specs.indexOf(name) !== -1) {
+        showToast('이미 존재하는 규격입니다.');
+        return;
+      }
+      db.specs.push(name);
+      db.prices[name] = { buyPrice: 0, depositPrice: 0, sellPrice: 0 };
+      db.brands.forEach(function(b) {
+        if (!db.inventory[b]) db.inventory[b] = {};
+        if (typeof db.inventory[b][name] !== 'number') db.inventory[b][name] = 0;
+      });
+      syncInvMeta();
+      saveDB();
+      renderAll();
+      showToast('[' + name + '] 단가표 항목이 추가되었습니다.');
+    });
+  };
+
+  window.deletePriceSpec = function(spec) {
+    if (!hasPerm('editPrice')) {
+      showToast('단가표 수정 권한이 필요합니다.');
+      return;
+    }
+    syncInvMeta();
+    db.specs = db.specs.filter(function(s) { return s !== spec; });
+    if (db.prices && db.prices[spec]) {
+      delete db.prices[spec];
+    }
+    db.brands.forEach(function(b) {
+      if (db.inventory[b] && typeof db.inventory[b][spec] !== 'undefined') {
+        delete db.inventory[b][spec];
+      }
+    });
+    if (highlightedPriceSpec === spec) highlightedPriceSpec = '';
+    if (selectedInvSpec === spec) selectedInvSpec = '';
+    syncInvMeta();
+    saveDB();
+    renderAll();
+    showToast('[' + spec + '] 단가표 항목이 삭제되었습니다.');
   };
 
   /* ==================== 4. 정산캘린더 ==================== */
