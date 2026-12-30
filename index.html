@@ -552,6 +552,7 @@
     </div>
     <div class="user-wrap">
       <span id="userBadge" class="role-badge">관리자</span>
+      <button type="button" class="btn-logout" onclick="openSettingsModal()">⚙️ 설정</button>
       <button type="button" class="btn-logout" onclick="handleLogout()">로그아웃</button>
     </div>
   </header>
@@ -580,35 +581,6 @@
     <div class="toolbar">
       <button type="button" class="btn btn-primary" onclick="openOrderModal(null)">+ 새 오더 등록</button>
       <button type="button" class="btn btn-outline admin-only" id="btnCleanup" onclick="cleanupOldDoneOrders()">자정 완료건 정리</button>
-    </div>
-
-    <div class="card" style="padding:10px 12px; margin-bottom:10px; background:#f8fafc;">
-      <div class="row-between" style="flex-wrap:wrap; gap:6px;">
-        <div style="display:flex; align-items:center; gap:6px; font-size:12.5px; font-weight:800; color:var(--navy);">
-          <span>🔔 배차 알림음</span>
-          <label style="display:inline-flex; align-items:center; gap:4px; font-weight:700; color:#334155; cursor:pointer;">
-            <input type="checkbox" id="soundEnabledChk" onchange="saveSoundSettings()"> 사용
-          </label>
-        </div>
-        <div style="display:flex; align-items:center; gap:6px;">
-          <select id="soundTypeSel" class="form-control" style="width:auto; padding:5px 8px; font-size:12px; font-weight:700;" onchange="saveSoundSettings()">
-            <option value="chime">기본 차임벨</option>
-            <option value="cheerful">경쾌한 딩동댕</option>
-            <option value="siren">긴급 알림음</option>
-            <option value="custom">🎵 내 파일 알림음</option>
-          </select>
-          <button type="button" class="btn btn-outline btn-sm" style="padding:5px 9px; font-size:11.5px;" onclick="previewDispatchSound()">🔊 미리듣기</button>
-        </div>
-      </div>
-      <div id="customSoundRow" class="hidden" style="margin-top:8px; padding-top:8px; border-top:1px dashed var(--border); display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-        <div style="font-size:11.5px; color:#475569; font-weight:700;" id="customSoundName">선택된 파일 없음 (MP3/WAV, 1.5MB 이하)</div>
-        <div style="display:flex; gap:6px;">
-          <label class="btn btn-outline btn-sm" style="padding:4px 9px; font-size:11.5px; cursor:pointer;">
-            📂 파일 선택<input type="file" id="customSoundFile" accept="audio/*" style="display:none;" onchange="handleCustomSoundUpload(event)">
-          </label>
-          <button type="button" class="btn btn-outline btn-sm hidden" id="btnRemoveCustomSound" style="padding:4px 9px; font-size:11.5px; color:var(--red); border-color:#fecaca;" onclick="removeCustomSound()">삭제</button>
-        </div>
-      </div>
     </div>
 
     <div id="gpsStatusBanner" class="card hidden" style="padding:9px 12px; background:#eff6ff; border-color:#bfdbfe; font-size:12px; color:#1e40af; font-weight:700;">
@@ -1015,6 +987,21 @@
   <div id="imgZoomCaption" class="img-zoom-cap"></div>
 </div>
 
+<!-- ==================== 설정 모달 (이벤트별 알림음 설정) ==================== -->
+<div id="settingsModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('settingsModal')">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <h3>⚙️ 알림음 설정</h3>
+      <button type="button" class="modal-close" onclick="closeModal('settingsModal')">✕</button>
+    </div>
+    <div class="muted" style="margin-bottom:12px;">
+      각 작업 상황별로 알림음 사용 여부와 소리(기본음 또는 내 파일 MP3/WAV)를 따로 설정할 수 있습니다.
+    </div>
+    <div id="soundSettingsList"></div>
+    <button type="button" class="btn btn-primary btn-block" style="margin-top:8px;" onclick="closeModal('settingsModal')">닫기</button>
+  </div>
+</div>
+
 <!-- 토스트 알림 -->
 <div id="toast" class="toast hidden"></div>
 
@@ -1026,13 +1013,12 @@
 // apiKey가 비어 있으면 자동으로 기기 내 로컬 모드(localStorage)로 동작합니다.
 // ================================================================
 const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyCUyvGyiFoC7M4Cmo2T98A91Z6wPaGUTGQ",
-  authDomain: "bbatteryman-b0050.firebaseapp.com",
-  projectId: "bbatteryman-b0050",
-  storageBucket: "bbatteryman-b0050.firebasestorage.app",
-  messagingSenderId: "369339535570",
-  appId: "1:369339535570:web:30690078cf06936d941d0b"
-  measurementId: "G-KSLFJMTLHM"
+  apiKey: "",
+  authDomain: "",
+  projectId: "",
+  storageBucket: "",
+  messagingSenderId: "",
+  appId: ""
 };
 
 (function() {
@@ -1065,44 +1051,123 @@ const FIREBASE_CONFIG = {
   var isRemoteReady = false;
   var isApplyingRemote = false;
   var knownOrderIds = {};
-  var SOUND_KEY = 'battery_jaengi_sound_v1';
-  var CUSTOM_SOUND_KEY = 'battery_jaengi_custom_sound_v1';
-  var soundSettings = { enabled: true, type: 'chime' };
-  var customSoundData = null; // { name, dataUrl }
+  var SOUND_KEY = 'battery_jaengi_sound_v2';
+  var CUSTOM_SOUND_KEY = 'battery_jaengi_custom_sounds_v2';
+  var SOUND_EVENTS = [
+    { key: 'newOrder', label: '🔔 새 배차 오더 등록', defaultType: 'chime' },
+    { key: 'accept', label: '🚗 배차 수락', defaultType: 'cheerful' },
+    { key: 'complete', label: '✅ 오더 완료', defaultType: 'chime' },
+    { key: 'scrapReturn', label: '🔋 배터리 반납 완료', defaultType: 'siren' }
+  ];
+  var soundSettings = {
+    newOrder: { enabled: true, type: 'chime' },
+    accept: { enabled: true, type: 'cheerful' },
+    complete: { enabled: true, type: 'chime' },
+    scrapReturn: { enabled: true, type: 'siren' }
+  };
+  var customSoundDataMap = {}; // { [eventKey]: { name, dataUrl } }
   var audioCtx = null;
 
   function loadSoundSettings() {
     try {
       var raw = localStorage.getItem(SOUND_KEY);
-      if (raw) soundSettings = JSON.parse(raw);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          SOUND_EVENTS.forEach(function(ev) {
+            if (parsed[ev.key]) {
+              soundSettings[ev.key] = {
+                enabled: !!parsed[ev.key].enabled,
+                type: parsed[ev.key].type || ev.defaultType
+              };
+            }
+          });
+        }
+      }
     } catch (e) {}
     try {
       var rawCustom = localStorage.getItem(CUSTOM_SOUND_KEY);
-      if (rawCustom) customSoundData = JSON.parse(rawCustom);
-    } catch (e) {}
-    var chk = document.getElementById('soundEnabledChk');
-    var sel = document.getElementById('soundTypeSel');
-    if (chk) chk.checked = !!soundSettings.enabled;
-    if (sel) sel.value = soundSettings.type || 'chime';
-    updateCustomSoundUI();
-  }
-
-  function updateCustomSoundUI() {
-    var sel = document.getElementById('soundTypeSel');
-    var row = document.getElementById('customSoundRow');
-    var nameEl = document.getElementById('customSoundName');
-    var rmBtn = document.getElementById('btnRemoveCustomSound');
-    var isCustom = (sel ? sel.value : soundSettings.type) === 'custom';
-    if (row) row.classList.toggle('hidden', !isCustom);
-    if (nameEl) {
-      nameEl.textContent = (customSoundData && customSoundData.name)
-        ? ('🎵 ' + customSoundData.name)
-        : '선택된 파일 없음 (MP3/WAV, 1.5MB 이하)';
+      if (rawCustom) customSoundDataMap = JSON.parse(rawCustom) || {};
+    } catch (e) {
+      customSoundDataMap = {};
     }
-    if (rmBtn) rmBtn.classList.toggle('hidden', !customSoundData);
+    renderSoundSettingsUI();
   }
 
-  window.handleCustomSoundUpload = function(e) {
+  function persistSoundSettings() {
+    try {
+      localStorage.setItem(SOUND_KEY, JSON.stringify(soundSettings));
+    } catch (e) {}
+  }
+
+  window.openSettingsModal = function() {
+    renderSoundSettingsUI();
+    document.getElementById('settingsModal').classList.remove('hidden');
+  };
+
+  function renderSoundSettingsUI() {
+    var box = document.getElementById('soundSettingsList');
+    if (!box) return;
+    box.innerHTML = SOUND_EVENTS.map(function(ev) {
+      var cfg = soundSettings[ev.key] || { enabled: true, type: ev.defaultType };
+      var custom = customSoundDataMap[ev.key];
+      var isCustom = cfg.type === 'custom';
+      return '<div class="card" style="padding:11px 12px; margin-bottom:10px; background:#f8fafc;">' +
+        '<div class="row-between" style="flex-wrap:wrap; gap:6px;">' +
+          '<div style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:800; color:var(--navy);">' +
+            '<span>' + esc(ev.label) + '</span>' +
+            '<label style="display:inline-flex; align-items:center; gap:4px; font-weight:700; color:#334155; cursor:pointer; font-size:12px;">' +
+              '<input type="checkbox" ' + (cfg.enabled ? 'checked' : '') + ' onchange="updateEventSoundEnabled(\'' + ev.key + '\', this.checked)"> 사용' +
+            '</label>' +
+          '</div>' +
+          '<div style="display:flex; align-items:center; gap:6px;">' +
+            '<select class="form-control" style="width:auto; padding:5px 8px; font-size:12px; font-weight:700;" onchange="updateEventSoundType(\'' + ev.key + '\', this.value)">' +
+              '<option value="chime"' + (cfg.type === 'chime' ? ' selected' : '') + '>기본 차임벨</option>' +
+              '<option value="cheerful"' + (cfg.type === 'cheerful' ? ' selected' : '') + '>경쾌한 딩동댕</option>' +
+              '<option value="siren"' + (cfg.type === 'siren' ? ' selected' : '') + '>긴급 알림음</option>' +
+              '<option value="beep"' + (cfg.type === 'beep' ? ' selected' : '') + '>짧은 삐삐음</option>' +
+              '<option value="doubleDing"' + (cfg.type === 'doubleDing' ? ' selected' : '') + '>이중 띠링</option>' +
+              '<option value="softMelody"' + (cfg.type === 'softMelody' ? ' selected' : '') + '>부드러운 멜로디</option>' +
+              '<option value="highBell"' + (cfg.type === 'highBell' ? ' selected' : '') + '>높은 종소리</option>' +
+              '<option value="lowPulse"' + (cfg.type === 'lowPulse' ? ' selected' : '') + '>묵직한 저음</option>' +
+              '<option value="custom"' + (cfg.type === 'custom' ? ' selected' : '') + '>🎵 내 파일 알림음</option>' +
+            '</select>' +
+            '<button type="button" class="btn btn-outline btn-sm" style="padding:5px 9px; font-size:11.5px;" onclick="previewDispatchSound(\'' + ev.key + '\')">🔊 미리듣기</button>' +
+          '</div>' +
+        '</div>' +
+        (isCustom ? (
+          '<div style="margin-top:8px; padding-top:8px; border-top:1px dashed var(--border); display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">' +
+            '<div style="font-size:11.5px; color:#475569; font-weight:700;">' +
+              (custom && custom.name ? ('🎵 ' + esc(custom.name)) : '선택된 파일 없음 (MP3/WAV, 1.5MB 이하)') +
+            '</div>' +
+            '<div style="display:flex; gap:6px;">' +
+              '<label class="btn btn-outline btn-sm" style="padding:4px 9px; font-size:11.5px; cursor:pointer;">' +
+                '📂 파일 선택<input type="file" accept="audio/*" style="display:none;" onchange="handleCustomSoundUpload(event, \'' + ev.key + '\')">' +
+              '</label>' +
+              (custom ? '<button type="button" class="btn btn-outline btn-sm" style="padding:4px 9px; font-size:11.5px; color:var(--red); border-color:#fecaca;" onclick="removeCustomSound(\'' + ev.key + '\')">삭제</button>' : '') +
+            '</div>' +
+          '</div>'
+        ) : '') +
+      '</div>';
+    }).join('');
+  }
+
+  window.updateEventSoundEnabled = function(eventKey, checked) {
+    if (!soundSettings[eventKey]) soundSettings[eventKey] = { enabled: true, type: 'chime' };
+    soundSettings[eventKey].enabled = !!checked;
+    persistSoundSettings();
+    showToast(checked ? '알림음이 켜졌습니다.' : '알림음이 꺼졌습니다.');
+  };
+
+  window.updateEventSoundType = function(eventKey, type) {
+    if (!soundSettings[eventKey]) soundSettings[eventKey] = { enabled: true, type: 'chime' };
+    soundSettings[eventKey].type = type;
+    persistSoundSettings();
+    renderSoundSettingsUI();
+    showToast('알림음 종류가 저장되었습니다.');
+  };
+
+  window.handleCustomSoundUpload = function(e, eventKey) {
     var file = e.target.files && e.target.files[0];
     if (!file) return;
     if (file.size > 1.5 * 1024 * 1024) {
@@ -1112,45 +1177,31 @@ const FIREBASE_CONFIG = {
     }
     var reader = new FileReader();
     reader.onload = function(ev) {
-      customSoundData = { name: file.name, dataUrl: ev.target.result };
+      customSoundDataMap[eventKey] = { name: file.name, dataUrl: ev.target.result };
       try {
-        localStorage.setItem(CUSTOM_SOUND_KEY, JSON.stringify(customSoundData));
+        localStorage.setItem(CUSTOM_SOUND_KEY, JSON.stringify(customSoundDataMap));
       } catch (err) {
         showToast('브라우저 저장 공간이 부족합니다. 더 작은 파일을 선택해 주세요.');
-        customSoundData = null;
+        delete customSoundDataMap[eventKey];
         return;
       }
-      soundSettings.type = 'custom';
-      var sel = document.getElementById('soundTypeSel');
-      if (sel) sel.value = 'custom';
-      try { localStorage.setItem(SOUND_KEY, JSON.stringify(soundSettings)); } catch (err) {}
-      updateCustomSoundUI();
+      if (!soundSettings[eventKey]) soundSettings[eventKey] = { enabled: true, type: 'custom' };
+      soundSettings[eventKey].type = 'custom';
+      persistSoundSettings();
+      renderSoundSettingsUI();
       showToast('[' + file.name + '] 알림음이 등록되었습니다.');
     };
     reader.readAsDataURL(file);
   };
 
-  window.removeCustomSound = function() {
-    customSoundData = null;
-    try { localStorage.removeItem(CUSTOM_SOUND_KEY); } catch (e) {}
-    soundSettings.type = 'chime';
-    var sel = document.getElementById('soundTypeSel');
-    if (sel) sel.value = 'chime';
-    try { localStorage.setItem(SOUND_KEY, JSON.stringify(soundSettings)); } catch (e) {}
-    updateCustomSoundUI();
+  window.removeCustomSound = function(eventKey) {
+    delete customSoundDataMap[eventKey];
+    try { localStorage.setItem(CUSTOM_SOUND_KEY, JSON.stringify(customSoundDataMap)); } catch (e) {}
+    if (!soundSettings[eventKey]) soundSettings[eventKey] = { enabled: true, type: 'chime' };
+    soundSettings[eventKey].type = 'chime';
+    persistSoundSettings();
+    renderSoundSettingsUI();
     showToast('내 파일 알림음이 삭제되고 기본 차임벨로 변경되었습니다.');
-  };
-
-  window.saveSoundSettings = function() {
-    var chk = document.getElementById('soundEnabledChk');
-    var sel = document.getElementById('soundTypeSel');
-    soundSettings.enabled = chk ? !!chk.checked : true;
-    soundSettings.type = sel ? sel.value : 'chime';
-    try {
-      localStorage.setItem(SOUND_KEY, JSON.stringify(soundSettings));
-    } catch (e) {}
-    updateCustomSoundUI();
-    showToast(soundSettings.enabled ? '배차 알림음이 저장되었습니다.' : '배차 알림음이 꺼졌습니다.');
   };
 
   function getAudioCtx() {
@@ -1175,13 +1226,15 @@ const FIREBASE_CONFIG = {
     osc.start(ctx.currentTime + startOffset);
     osc.stop(ctx.currentTime + startOffset + duration);
   }
-
-  function playDispatchSound(forceType) {
-    var type = forceType || soundSettings.type || 'chime';
-    if (!forceType && !soundSettings.enabled) return;
-    if (type === 'custom' && customSoundData && customSoundData.dataUrl) {
+  function playDispatchSound(eventKey, isPreview) {
+    var key = eventKey || 'newOrder';
+    var cfg = soundSettings[key] || { enabled: true, type: 'chime' };
+    if (!isPreview && !cfg.enabled) return;
+    var type = cfg.type || 'chime';
+    var custom = customSoundDataMap[key];
+    if (type === 'custom' && custom && custom.dataUrl) {
       try {
-        var audio = new Audio(customSoundData.dataUrl);
+        var audio = new Audio(custom.dataUrl);
         audio.volume = 1.0;
         audio.play().catch(function() {
           showToast('알림음 재생이 차단되었습니다. 화면을 한 번 터치한 뒤 다시 시도해 주세요.');
@@ -1201,6 +1254,23 @@ const FIREBASE_CONFIG = {
         playTone(ctx, 660, 0.18, 0.16, 'sawtooth', 0.14);
         playTone(ctx, 880, 0.36, 0.16, 'sawtooth', 0.14);
         playTone(ctx, 660, 0.54, 0.18, 'sawtooth', 0.14);
+      } else if (type === 'beep') {
+        playTone(ctx, 1000, 0.00, 0.10, 'square', 0.10);
+        playTone(ctx, 1000, 0.15, 0.10, 'square', 0.10);
+      } else if (type === 'doubleDing') {
+        playTone(ctx, 880, 0.00, 0.18, 'sine', 0.22);
+        playTone(ctx, 880, 0.20, 0.26, 'sine', 0.20);
+      } else if (type === 'softMelody') {
+        playTone(ctx, 392.00, 0.00, 0.22, 'sine', 0.18); // 솔
+        playTone(ctx, 493.88, 0.18, 0.22, 'sine', 0.18); // 시
+        playTone(ctx, 587.33, 0.36, 0.24, 'sine', 0.18); // 레
+        playTone(ctx, 783.99, 0.56, 0.38, 'sine', 0.20); // 높은 솔
+      } else if (type === 'highBell') {
+        playTone(ctx, 1318.51, 0.00, 0.45, 'sine', 0.20); // 높은 미
+        playTone(ctx, 1567.98, 0.10, 0.55, 'sine', 0.14); // 높은 솔
+      } else if (type === 'lowPulse') {
+        playTone(ctx, 220, 0.00, 0.22, 'triangle', 0.28);
+        playTone(ctx, 293.66, 0.20, 0.28, 'triangle', 0.26);
       } else {
         playTone(ctx, 783.99, 0.00, 0.25, 'sine', 0.22);
         playTone(ctx, 1046.50, 0.18, 0.40, 'sine', 0.20);
@@ -1208,10 +1278,8 @@ const FIREBASE_CONFIG = {
     } catch (e) {}
   }
 
-  window.previewDispatchSound = function() {
-    var sel = document.getElementById('soundTypeSel');
-    var type = sel ? sel.value : soundSettings.type;
-    playDispatchSound(type);
+  window.previewDispatchSound = function(eventKey) {
+    playDispatchSound(eventKey || 'newOrder', true);
     showToast('알림음 미리듣기 재생 중');
   };
 
@@ -1429,7 +1497,7 @@ const FIREBASE_CONFIG = {
                 }
                 renderAll();
                 if (hasNewOrder) {
-                  playDispatchSound();
+                  playDispatchSound('newOrder');
                   showToast('🔔 새로운 배차 오더가 도착했습니다!');
                 }
               }
@@ -1834,6 +1902,7 @@ const FIREBASE_CONFIG = {
     o.acceptedTime = nowTimeStr();
     saveDB();
     renderAll();
+    playDispatchSound('accept');
     // 수락 즉시 휴대폰 위치 권한 요청 및 GPS 추적 시작
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -2484,7 +2553,7 @@ const FIREBASE_CONFIG = {
       obj.doneTime = '';
       obj.photos = [];
       db.orders.unshift(obj);
-      playDispatchSound();
+      playDispatchSound('newOrder');
       showToast('새 오더가 등록되었습니다.');
     }
     saveDB();
@@ -2586,6 +2655,7 @@ const FIREBASE_CONFIG = {
     closeModal('completeConfirmModal');
     renderAll();
     updateGpsWatchState();
+    playDispatchSound('complete');
     showToast('오더가 완료 처리되었습니다.');
   };
 
@@ -2650,6 +2720,7 @@ const FIREBASE_CONFIG = {
     saveDB();
     closeModal('scrapReturnModal');
     renderAll();
+    playDispatchSound('scrapReturn');
     showToast('폐배터리 사무실 입고 및 반납 완료 처리되었습니다.');
   };
 
