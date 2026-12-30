@@ -744,6 +744,18 @@
       <div id="jumpItemsList" style="margin-top:12px;"></div>
       <button type="button" class="btn btn-primary btn-block" style="margin-top:8px;" onclick="saveJumpSettings()">점프 설정 저장</button>
     </div>
+
+    <div class="card">
+      <div class="row-between">
+        <div>
+          <div class="card-title" style="margin:0;">폐배터리 미반납 금액 항목 설정</div>
+          <div class="muted">오더 완료 시 미수거(미반납)에 적용할 항목명과 금액을 관리합니다.</div>
+        </div>
+        <button type="button" class="btn btn-red btn-sm" onclick="addScrapFeeItem()">+ 항목 추가</button>
+      </div>
+      <div id="scrapFeeItemsList" style="margin-top:12px;"></div>
+      <button type="button" class="btn btn-dark btn-block" style="margin-top:8px;" onclick="saveScrapFeeSettings()">미반납 금액 설정 저장</button>
+    </div>
   </section>
 
   <!-- 탭 6: 기사승인 (관리자 전용) -->
@@ -843,7 +855,7 @@
       </div>
       <div class="form-group">
         <label class="form-label">고객 연락처 *</label>
-        <input id="ofPhone" class="form-control" type="tel" placeholder="예: 010-5555-7777" required>
+        <input id="ofPhone" class="form-control" type="tel" placeholder="예: 010-5555-7777" maxlength="13" oninput="autoHyphenPhone(this)" required>
       </div>
       <div class="form-group">
         <label class="form-label">출동 주소 *</label>
@@ -1779,10 +1791,14 @@ const FIREBASE_CONFIG = {
     return !!(currentUser.perms && currentUser.perms[permKey]);
   }
   function calcOrderMargin(o) {
-    if (o.type === '점프 작업') return Number(o.amount) || 0;
+    // 카드 결제 시 10%가 포함된 amount가 아닌 원금(판매가) 기준으로 마진 계산
+    var baseAmt = (o.payment === '카드' && o.baseAmount != null)
+      ? (Number(o.baseAmount) || 0)
+      : (Number(o.amount) || 0);
+    if (o.type === '점프 작업') return baseAmt;
     var p = db.prices[o.spec];
     var dep = p ? (Number(p.depositPrice) || 0) : 0;
-    return (Number(o.amount) || 0) - dep;
+    return baseAmt - dep;
   }
 
   /* ==================== 인증 (로그인 / 회원가입 / 자동로그인) ==================== */
@@ -2143,7 +2159,7 @@ const FIREBASE_CONFIG = {
           '<div>📞 ' + esc(o.phone) + ' · 👷 담당: <b>' + esc(drvName) + '</b></div>' +
         '</div>' +
         '<div class="order-price-row">' +
-          '<span class="muted">결제: <b>' + esc(o.payment) + '</b></span>' +
+          '<span class="muted">결제: <b>' + esc(o.payment) + (o.payment === '카드' ? ' (+10%)' : '') + '</b></span>' +
           '<span class="order-amount">' + fmtWon(o.amount) + '</span>' +
         '</div>' +
         '<div class="order-actions">' + btns + '</div>' +
@@ -2189,11 +2205,11 @@ const FIREBASE_CONFIG = {
     if (!o) return;
     try { sessionStorage.setItem('active_complete_order_id', id); } catch (e) {}
     pendingCompletePhotos = [];
-    ccBaseAmount = Number(o.amount) || 0;
-    ccCurrentScrapFee = 0;
+    // 카드 결제 10%가 이미 붙어 있는 오더면 원금(baseAmount)을 기준으로 시작
+    ccBaseAmount = (o.baseAmount != null) ? (Number(o.baseAmount) || 0) : (Number(o.amount) || 0);
+    ccCurrentScrapFee = Number(o.scrapFee) || 0;
     document.getElementById('ccOrderId').value = o.id;
     document.getElementById('ccPayment').value = o.payment || '계좌이체';
-    document.getElementById('ccAmount').value = ccBaseAmount;
     document.getElementById('ccScrapReturned').value = (o.scrapCollected || o.scrapReturned) ? 'true' : 'false';
     document.getElementById('ccOrderSummary').innerHTML =
       '<div><strong>' + esc(o.vehicle) + '</strong> · ' + esc(o.type) + (o.spec ? ' (' + esc(o.brand ? o.brand + ' ' : '') + esc(o.spec) + ')' : '') + '</div>' +
@@ -2204,6 +2220,12 @@ const FIREBASE_CONFIG = {
     toggleCcBankArea();
     document.getElementById('completeConfirmModal').classList.remove('hidden');
   };
+
+  function calcCcFinalAmount() {
+    var pay = document.getElementById('ccPayment').value;
+    var sub = ccBaseAmount + ccCurrentScrapFee;
+    return pay === '카드' ? Math.round(sub * 1.1) : sub;
+  }
 
   function populateCcScrapFeeSelect() {
     syncInvMeta();
@@ -2221,7 +2243,7 @@ const FIREBASE_CONFIG = {
     var sel = document.getElementById('ccScrapFeeSelect');
     var fee = sel ? (Number(sel.value) || 0) : 0;
     ccCurrentScrapFee = fee;
-    document.getElementById('ccAmount').value = ccBaseAmount + fee;
+    document.getElementById('ccAmount').value = calcCcFinalAmount();
     updateCcSmsLink();
   };
 
@@ -2231,6 +2253,7 @@ const FIREBASE_CONFIG = {
     if (!area) return;
     var isBank = pay === '계좌이체';
     area.classList.toggle('hidden', !isBank);
+    document.getElementById('ccAmount').value = calcCcFinalAmount();
     if (isBank) {
       updateCcSmsLink();
     }
@@ -2269,7 +2292,7 @@ const FIREBASE_CONFIG = {
       if (sel) sel.value = '0';
       if (ccCurrentScrapFee > 0) {
         ccCurrentScrapFee = 0;
-        document.getElementById('ccAmount').value = ccBaseAmount;
+        document.getElementById('ccAmount').value = calcCcFinalAmount();
         updateCcSmsLink();
       }
     }
@@ -2611,64 +2634,73 @@ const FIREBASE_CONFIG = {
     showToast('점프 항목 및 단가가 저장되었습니다.');
   };
 
-  /* ==================== 6. 기사승인 (관리자) ==================== */
-  function renderDrivers() {
-    var adminIdEl = document.getElementById('adminNewId');
-    var adminPwEl = document.getElementById('adminNewPw');
-    if (adminIdEl && currentUser && isAdmin()) {
-      adminIdEl.value = currentUser.id || '';
+  function renderScrapFeeItems() {
+    syncInvMeta();
+    var container = document.getElementById('scrapFeeItemsList');
+    if (!container) return;
+    var list = db.scrapFeeItems || [];
+    if (!list.length) {
+      container.innerHTML = '<div class="muted" style="text-align:center; padding:12px;">등록된 미반납 금액 항목이 없습니다. [+ 항목 추가]를 눌러 추가하세요.</div>';
+      return;
     }
-    if (adminPwEl) {
-      adminPwEl.value = '';
-    }
-    var drivers = db.users.filter(function(u) { return u.role === 'driver'; });
-    var html = drivers.map(function(d) {
-      var approved = d.status === 'approved';
-      var p = d.perms || {};
-      return '<div class="card">' +
-        '<div class="row-between">' +
-          '<div>' +
-            '<strong style="font-size:15px;">' + esc(d.name) + '</strong> ' +
-            '<span class="badge ' + (approved ? 'b-done' : 'b-pending') + '">' + (approved ? '승인됨' : '승인 대기') + '</span>' +
-            '<div class="muted" style="margin-top:4px;">ID: ' + esc(d.id) + ' · 연락처: ' + esc(d.phone) + '</div>' +
-            '<div class="muted">계좌: ' + esc(d.bank || '미등록') + '</div>' +
-          '</div>' +
-          '<div style="display:flex; gap:5px; flex-shrink:0;">' +
-            '<button type="button" class="btn btn-sm ' + (approved ? 'btn-outline' : 'btn-emerald') + '" onclick="toggleDriverApproval(\'' + d.id + '\')">' +
-              (approved ? '승인해제' : '승인') +
-            '</button>' +
-            '<button type="button" class="btn btn-sm btn-outline" onclick="openDriverEditModal(\'' + d.id + '\')">수정</button>' +
-            '<button type="button" class="btn btn-sm btn-red" onclick="deleteDriver(\'' + d.id + '\')">삭제</button>' +
-          '</div>' +
+    container.innerHTML = list.map(function(item, idx) {
+      return '<div class="card" style="padding:10px; margin-bottom:8px; background:#fef2f2; border-color:#fecaca;">' +
+        '<div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:6px;">' +
+          '<span class="badge b-pending">미반납 항목 #' + (idx + 1) + '</span>' +
+          '<button type="button" class="inv-mini-btn del" onclick="deleteScrapFeeItem(' + idx + ')">삭제</button>' +
         '</div>' +
-        '<div style="margin-top:10px; padding-top:8px; border-top:1px dashed var(--border);">' +
-          '<div class="muted" style="font-weight:700; margin-bottom:6px;">수정 권한 부여</div>' +
-          '<div style="display:flex; flex-wrap:wrap; gap:10px; font-size:12.5px; font-weight:700; color:#334155;">' +
-            '<label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;">' +
-              '<input type="checkbox" ' + (p.editInv ? 'checked' : '') + ' onchange="toggleDriverPerm(\'' + d.id + '\', \'editInv\', this.checked)"> 재고현황 수정' +
-            '</label>' +
-            '<label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;">' +
-              '<input type="checkbox" ' + (p.editPrice ? 'checked' : '') + ' onchange="toggleDriverPerm(\'' + d.id + '\', \'editPrice\', this.checked)"> 단가표 수정' +
-            '</label>' +
-            '<label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;">' +
-              '<input type="checkbox" ' + (p.editJump ? 'checked' : '') + ' onchange="toggleDriverPerm(\'' + d.id + '\', \'editJump\', this.checked)"> 점프설정 수정' +
-            '</label>' +
+        '<div style="display:grid; grid-template-columns:1.5fr 1fr; gap:8px;">' +
+          '<div>' +
+            '<label class="form-label" style="margin-bottom:3px;">항목명</label>' +
+            '<input type="text" class="form-control" style="padding:8px 10px; font-size:13px;" value="' + esc(item.label) + '" oninput="updateScrapFeeItemField(' + idx + ', \'label\', this.value)">' +
+          '</div>' +
+          '<div>' +
+            '<label class="form-label" style="margin-bottom:3px;">금액 (원)</label>' +
+            '<input type="number" class="form-control" style="padding:8px 10px; font-size:13px; text-align:right; font-weight:700;" value="' + (Number(item.price) || 0) + '" oninput="updateScrapFeeItemField(' + idx + ', \'price\', this.value)">' +
           '</div>' +
         '</div>' +
       '</div>';
     }).join('');
-    document.getElementById('driversApprovalList').innerHTML = html || '<div class="card muted">등록된 기사가 없습니다.</div>';
   }
 
-  window.toggleDriverPerm = function(id, permKey, checked) {
-    if (!isAdmin()) return;
-    var u = getUserById(id);
-    if (!u) return;
-    if (!u.perms) u.perms = {};
-    u.perms[permKey] = !!checked;
+  window.updateScrapFeeItemField = function(idx, field, val) {
+    if (!isAdmin() || !db.scrapFeeItems[idx]) return;
+    if (field === 'price') {
+      db.scrapFeeItems[idx].price = Number(val) || 0;
+    } else {
+      db.scrapFeeItems[idx].label = val;
+    }
+  };
+
+  window.addScrapFeeItem = function() {
+    if (!isAdmin()) {
+      showToast('관리자만 수정할 수 있습니다.');
+      return;
+    }
+    openInvInputModal('미반납 금액 항목 추가', '새 항목명', '', '예: 특수/수입차용', function(label) {
+      syncInvMeta();
+      db.scrapFeeItems.push({ label: label, price: 20000 });
+      saveDB();
+      renderScrapFeeItems();
+      populateCcScrapFeeSelect();
+      showToast('[' + label + '] 미반납 항목이 추가되었습니다.');
+    });
+  };
+
+  window.deleteScrapFeeItem = function(idx) {
+    if (!isAdmin() || !db.scrapFeeItems[idx]) return;
+    var removed = db.scrapFeeItems.splice(idx, 1)[0];
     saveDB();
-    var permNames = { editInv: '재고현황 수정', editPrice: '단가표 수정', editJump: '점프설정 수정' };
-    showToast(u.name + ' 기사에게 [' + (permNames[permKey] || permKey) + '] 권한을 ' + (checked ? '부여했습니다.' : '해제했습니다.'));
+    renderScrapFeeItems();
+    populateCcScrapFeeSelect();
+    showToast('[' + removed.label + '] 항목이 삭제되었습니다.');
+  };
+
+  window.saveScrapFeeSettings = function() {
+    if (!isAdmin()) return;
+    saveDB();
+    populateCcScrapFeeSelect();
+    showToast('폐배터리 미반납 금액 설정이 저장되었습니다.');
   };
 
   window.toggleDriverApproval = function(id) {
@@ -2876,7 +2908,7 @@ const FIREBASE_CONFIG = {
       }
       document.getElementById('ofPhone').value = o.phone || '';
       document.getElementById('ofAddress').value = o.address || '';
-      document.getElementById('ofAmount').value = Number(o.amount) || 0;
+      document.getElementById('ofAmount').value = (o.baseAmount != null) ? (Number(o.baseAmount) || 0) : (Number(o.amount) || 0);
       document.getElementById('ofPay').value = o.payment || '계좌이체';
       document.getElementById('ofMemo').value = o.memo || '';
     } else {
@@ -2892,6 +2924,9 @@ const FIREBASE_CONFIG = {
     e.preventDefault();
     var id = document.getElementById('editOrderId').value;
     var type = document.getElementById('ofType').value;
+    var pay = document.getElementById('ofPay').value;
+    var baseAmt = Number(document.getElementById('ofAmount').value) || 0;
+    var finalAmt = (pay === '카드') ? Math.round(baseAmt * 1.1) : baseAmt;
     var obj = {
       type: type,
       vehicle: document.getElementById('ofVehicle').value.trim(),
@@ -2899,8 +2934,9 @@ const FIREBASE_CONFIG = {
       spec: type === '점프 작업' ? document.getElementById('ofJumpKind').value : document.getElementById('ofSpec').value,
       phone: document.getElementById('ofPhone').value.trim(),
       address: document.getElementById('ofAddress').value.trim(),
-      amount: Number(document.getElementById('ofAmount').value) || 0,
-      payment: document.getElementById('ofPay').value,
+      baseAmount: baseAmt,
+      amount: finalAmt,
+      payment: pay,
       memo: document.getElementById('ofMemo').value.trim()
     };
     if (id) {
@@ -2991,6 +3027,7 @@ const FIREBASE_CONFIG = {
     var o = db.orders.find(function(x) { return x.id === id; });
     if (!o) return;
     o.payment = document.getElementById('ccPayment').value;
+    o.baseAmount = ccBaseAmount;
     o.amount = Number(document.getElementById('ccAmount').value) || 0;
     var collected = document.getElementById('ccScrapReturned').value === 'true';
     o.scrapCollected = collected;
@@ -3308,6 +3345,7 @@ const FIREBASE_CONFIG = {
       renderJump();
     }
     if (isAdmin()) {
+      renderScrapFeeItems();
       renderDrivers();
     }
   }
