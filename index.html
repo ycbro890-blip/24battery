@@ -1186,6 +1186,33 @@ const FIREBASE_CONFIG = {
       return v === null ? true : v === 'true';
     } catch (e) { return true; }
   })();
+  var swRegistration = null;
+
+  // 단일 HTML 파일용 동적 Service Worker 등록 (상단바 시스템 알림용)
+  function initNotificationServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    try {
+      var swCode = [
+        "self.addEventListener('install', function() { self.skipWaiting(); });",
+        "self.addEventListener('activate', function(e) { e.waitUntil(self.clients.claim()); });",
+        "self.addEventListener('notificationclick', function(event) {",
+        "  event.notification.close();",
+        "  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(list) {",
+        "    for (var i = 0; i < list.length; i++) {",
+        "      var c = list[i];",
+        "      if ('focus' in c) return c.focus();",
+        "    }",
+        "    if (self.clients.openWindow) return self.clients.openWindow('./');",
+        "  }));",
+        "});"
+      ].join('\n');
+      var blob = new Blob([swCode], { type: 'application/javascript' });
+      var swUrl = URL.createObjectURL(blob);
+      navigator.serviceWorker.register(swUrl).then(function(reg) {
+        swRegistration = reg;
+      }).catch(function() {});
+    } catch (e) {}
+  }
   var SOUND_EVENTS = [
     { key: 'newOrder', label: '🔔 새 배차 오더 등록', defaultType: 'chime' },
     { key: 'signupReq', label: '👷 기사 가입 승인 요청 (관리자)', defaultType: 'doubleDing' },
@@ -1295,27 +1322,27 @@ const FIREBASE_CONFIG = {
 
   function showPopupNotification(title, body) {
     if (!popupNotifyEnabled) return;
-    // 1. 화면 상단 인앱 팝업 배너 즉시 표시 (모든 기기·로컬모드 공통 작동)
-    var banner = document.getElementById('topPopupBanner');
-    var tEl = document.getElementById('topPopupTitle');
-    var bEl = document.getElementById('topPopupText');
-    if (banner && tEl && bEl) {
-      tEl.textContent = title || '알림';
-      bEl.textContent = body || '';
-      banner.classList.remove('hidden');
-      clearTimeout(showPopupNotification._timer);
-      showPopupNotification._timer = setTimeout(function() {
-        banner.classList.add('hidden');
-      }, 4500);
-    }
-    // 2. 브라우저 시스템 팝업 알림 (권한 허용 시 백그라운드에서도 표시)
+    // 2. 브라우저 시스템 팝업 알림 (상단바 확인 + 진동 + 알림음)
     try {
       if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification(title, {
+        var iconUrl = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%232563eb'/%3E%3Cpath d='M108 32L52 108h40l-8 52 56-76h-40l8-52z' fill='%23facc15' stroke='%23ffffff' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E";
+        var opts = {
           body: body || '',
-          icon: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%232563eb'/%3E%3Cpath d='M108 32L52 108h40l-8 52 56-76h-40l8-52z' fill='%23facc15' stroke='%23ffffff' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E",
-          tag: 'bbatteryman-' + Date.now()
-        });
+          icon: iconUrl,
+          badge: iconUrl,
+          tag: 'bbatteryman-' + Date.now(),
+          renotify: true,
+          requireInteraction: true,
+          silent: false,
+          vibrate: [200, 100, 200]
+        };
+        if (swRegistration && swRegistration.showNotification) {
+          swRegistration.showNotification(title, opts).catch(function() {
+            new Notification(title, opts);
+          });
+        } else {
+          new Notification(title, opts);
+        }
       }
     } catch (e) {}
   }
@@ -3397,6 +3424,7 @@ const FIREBASE_CONFIG = {
   window.onload = function() {
     loadDB();
     loadSoundSettings();
+    initNotificationServiceWorker();
     initFirebaseSync();
     try {
       var rawSession = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
