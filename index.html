@@ -480,6 +480,29 @@
   }
   .img-zoom-backdrop img { max-width: 100%; max-height: 78vh; border-radius: 12px; }
   .img-zoom-cap { color: #fff; font-size: 13px; font-weight: 700; margin-top: 10px; }
+
+  /* 카카오톡 스타일 상단 인앱 팝업 알림 배너 */
+  .top-popup-banner {
+    position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+    z-index: 300; width: calc(100% - 24px); max-width: 480px;
+    background: #1e293b; color: #fff; border-radius: 14px;
+    padding: 12px 14px; display: flex; align-items: center; gap: 10px;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.38);
+    border: 1px solid rgba(255,255,255,0.14);
+    animation: slideDownBanner 0.22s ease-out;
+    cursor: pointer;
+  }
+  @keyframes slideDownBanner {
+    from { transform: translate(-50%, -20px); opacity: 0; }
+    to { transform: translate(-50%, 0); opacity: 1; }
+  }
+  .top-popup-icon {
+    width: 36px; height: 36px; border-radius: 10px; background: var(--blue);
+    display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0;
+  }
+  .top-popup-body { flex: 1; min-width: 0; }
+  .top-popup-title { font-size: 13px; font-weight: 900; color: #facc15; margin-bottom: 2px; }
+  .top-popup-text { font-size: 12.5px; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>
 </head>
 <body>
@@ -533,8 +556,35 @@
         <input id="suPw" class="form-control" type="password" placeholder="비밀번호 입력" required>
       </div>
       <div class="form-group">
-        <label class="form-label" for="suBank">정산 계좌 (선택)</label>
-        <input id="suBank" class="form-control" type="text" placeholder="예: 신한 110-000-000000 (예금주: 박민수)">
+        <label class="form-label">정산 계좌 (선택)</label>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
+          <select id="suBankName" class="form-control">
+            <option value="">은행 선택</option>
+            <option value="KB국민">KB국민은행</option>
+            <option value="신한">신한은행</option>
+            <option value="우리">우리은행</option>
+            <option value="하나">하나은행</option>
+            <option value="NH농협">NH농협은행</option>
+            <option value="IBK기업">IBK기업은행</option>
+            <option value="카카오뱅크">카카오뱅크</option>
+            <option value="토스뱅크">토스뱅크</option>
+            <option value="케이뱅크">케이뱅크</option>
+            <option value="SC제일">SC제일은행</option>
+            <option value="한국씨티">한국씨티은행</option>
+            <option value="iM뱅크(대구)">iM뱅크(대구)</option>
+            <option value="BNK부산">BNK부산은행</option>
+            <option value="BNK경남">BNK경남은행</option>
+            <option value="광주">광주은행</option>
+            <option value="전북">전북은행</option>
+            <option value="제주">제주은행</option>
+            <option value="SuHyup수협">SuHyup수협</option>
+            <option value="신협">신협</option>
+            <option value="새마을금고">새마을금고</option>
+            <option value="우체국">우체국</option>
+          </select>
+          <input id="suBankOwner" class="form-control" type="text" placeholder="예금주 (예: 박민수)">
+        </div>
+        <input id="suBankNum" class="form-control" type="text" placeholder="계좌번호 (숫자/하이픈 입력)">
       </div>
       <button type="submit" class="btn btn-emerald btn-block">회원가입 신청 (관리자 승인 대기)</button>
     </form>
@@ -994,6 +1044,18 @@
       <h3>⚙️ 알림음 설정</h3>
       <button type="button" class="modal-close" onclick="closeModal('settingsModal')">✕</button>
     </div>
+    <div class="card" style="padding:11px 12px; margin-bottom:12px; background:#eff6ff; border-color:#bfdbfe;">
+      <div class="row-between" style="flex-wrap:wrap; gap:8px;">
+        <div>
+          <div style="font-size:13px; font-weight:800; color:#1e3a8a;">📲 백그라운드 팝업 알림 (카톡 스타일)</div>
+          <div class="muted" id="pushStatusText" style="color:#334155;">기본으로 켜져 있습니다. 다른 앱을 보거나 화면이 가려져도 상단 팝업 알림을 띄웁니다.</div>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="requestPopupNotificationPermission()">알림 허용</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="disablePopupNotification()">알림 해제</button>
+        </div>
+      </div>
+    </div>
     <div class="muted" style="margin-bottom:12px;">
       각 작업 상황별로 알림음 사용 여부와 소리(기본음 또는 내 파일 MP3/WAV)를 따로 설정할 수 있습니다.
     </div>
@@ -1004,6 +1066,15 @@
 
 <!-- 토스트 알림 -->
 <div id="toast" class="toast hidden"></div>
+
+<!-- 상단 인앱 팝업 알림 배너 -->
+<div id="topPopupBanner" class="top-popup-banner hidden" onclick="this.classList.add('hidden')">
+  <div class="top-popup-icon">⚡</div>
+  <div class="top-popup-body">
+    <div id="topPopupTitle" class="top-popup-title">알림</div>
+    <div id="topPopupText" class="top-popup-text"></div>
+  </div>
+</div>
 
 <script>
 // ================================================================
@@ -1051,16 +1122,27 @@ const FIREBASE_CONFIG = {
   var isRemoteReady = false;
   var isApplyingRemote = false;
   var knownOrderIds = {};
+  var knownPendingUserIds = {};
+  var priceSaveTimer = null;
   var SOUND_KEY = 'battery_jaengi_sound_v2';
   var CUSTOM_SOUND_KEY = 'battery_jaengi_custom_sounds_v2';
+  var POPUP_NOTIFY_KEY = 'battery_jaengi_popup_notify_v1';
+  var popupNotifyEnabled = (function() {
+    try {
+      var v = localStorage.getItem(POPUP_NOTIFY_KEY);
+      return v === null ? true : v === 'true';
+    } catch (e) { return true; }
+  })();
   var SOUND_EVENTS = [
     { key: 'newOrder', label: '🔔 새 배차 오더 등록', defaultType: 'chime' },
+    { key: 'signupReq', label: '👷 기사 가입 승인 요청 (관리자)', defaultType: 'doubleDing' },
     { key: 'accept', label: '🚗 배차 수락', defaultType: 'cheerful' },
     { key: 'complete', label: '✅ 오더 완료', defaultType: 'chime' },
     { key: 'scrapReturn', label: '🔋 배터리 반납 완료', defaultType: 'siren' }
   ];
   var soundSettings = {
     newOrder: { enabled: true, type: 'chime' },
+    signupReq: { enabled: true, type: 'doubleDing' },
     accept: { enabled: true, type: 'cheerful' },
     complete: { enabled: true, type: 'chime' },
     scrapReturn: { enabled: true, type: 'siren' }
@@ -1102,178 +1184,85 @@ const FIREBASE_CONFIG = {
 
   window.openSettingsModal = function() {
     renderSoundSettingsUI();
+    updatePushStatusText();
     document.getElementById('settingsModal').classList.remove('hidden');
   };
 
-  function renderSoundSettingsUI() {
-    var box = document.getElementById('soundSettingsList');
-    if (!box) return;
-    box.innerHTML = SOUND_EVENTS.map(function(ev) {
-      var cfg = soundSettings[ev.key] || { enabled: true, type: ev.defaultType };
-      var custom = customSoundDataMap[ev.key];
-      var isCustom = cfg.type === 'custom';
-      return '<div class="card" style="padding:11px 12px; margin-bottom:10px; background:#f8fafc;">' +
-        '<div class="row-between" style="flex-wrap:wrap; gap:6px;">' +
-          '<div style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:800; color:var(--navy);">' +
-            '<span>' + esc(ev.label) + '</span>' +
-            '<label style="display:inline-flex; align-items:center; gap:4px; font-weight:700; color:#334155; cursor:pointer; font-size:12px;">' +
-              '<input type="checkbox" ' + (cfg.enabled ? 'checked' : '') + ' onchange="updateEventSoundEnabled(\'' + ev.key + '\', this.checked)"> 사용' +
-            '</label>' +
-          '</div>' +
-          '<div style="display:flex; align-items:center; gap:6px;">' +
-            '<select class="form-control" style="width:auto; padding:5px 8px; font-size:12px; font-weight:700;" onchange="updateEventSoundType(\'' + ev.key + '\', this.value)">' +
-              '<option value="chime"' + (cfg.type === 'chime' ? ' selected' : '') + '>기본 차임벨</option>' +
-              '<option value="cheerful"' + (cfg.type === 'cheerful' ? ' selected' : '') + '>경쾌한 딩동댕</option>' +
-              '<option value="siren"' + (cfg.type === 'siren' ? ' selected' : '') + '>긴급 알림음</option>' +
-              '<option value="beep"' + (cfg.type === 'beep' ? ' selected' : '') + '>짧은 삐삐음</option>' +
-              '<option value="doubleDing"' + (cfg.type === 'doubleDing' ? ' selected' : '') + '>이중 띠링</option>' +
-              '<option value="softMelody"' + (cfg.type === 'softMelody' ? ' selected' : '') + '>부드러운 멜로디</option>' +
-              '<option value="highBell"' + (cfg.type === 'highBell' ? ' selected' : '') + '>높은 종소리</option>' +
-              '<option value="lowPulse"' + (cfg.type === 'lowPulse' ? ' selected' : '') + '>묵직한 저음</option>' +
-              '<option value="custom"' + (cfg.type === 'custom' ? ' selected' : '') + '>🎵 내 파일 알림음</option>' +
-            '</select>' +
-            '<button type="button" class="btn btn-outline btn-sm" style="padding:5px 9px; font-size:11.5px;" onclick="previewDispatchSound(\'' + ev.key + '\')">🔊 미리듣기</button>' +
-          '</div>' +
-        '</div>' +
-        (isCustom ? (
-          '<div style="margin-top:8px; padding-top:8px; border-top:1px dashed var(--border); display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">' +
-            '<div style="font-size:11.5px; color:#475569; font-weight:700;">' +
-              (custom && custom.name ? ('🎵 ' + esc(custom.name)) : '선택된 파일 없음 (MP3/WAV, 1.5MB 이하)') +
-            '</div>' +
-            '<div style="display:flex; gap:6px;">' +
-              '<label class="btn btn-outline btn-sm" style="padding:4px 9px; font-size:11.5px; cursor:pointer;">' +
-                '📂 파일 선택<input type="file" accept="audio/*" style="display:none;" onchange="handleCustomSoundUpload(event, \'' + ev.key + '\')">' +
-              '</label>' +
-              (custom ? '<button type="button" class="btn btn-outline btn-sm" style="padding:4px 9px; font-size:11.5px; color:var(--red); border-color:#fecaca;" onclick="removeCustomSound(\'' + ev.key + '\')">삭제</button>' : '') +
-            '</div>' +
-          '</div>'
-        ) : '') +
-      '</div>';
-    }).join('');
-  }
-
-  window.updateEventSoundEnabled = function(eventKey, checked) {
-    if (!soundSettings[eventKey]) soundSettings[eventKey] = { enabled: true, type: 'chime' };
-    soundSettings[eventKey].enabled = !!checked;
-    persistSoundSettings();
-    showToast(checked ? '알림음이 켜졌습니다.' : '알림음이 꺼졌습니다.');
-  };
-
-  window.updateEventSoundType = function(eventKey, type) {
-    if (!soundSettings[eventKey]) soundSettings[eventKey] = { enabled: true, type: 'chime' };
-    soundSettings[eventKey].type = type;
-    persistSoundSettings();
-    renderSoundSettingsUI();
-    showToast('알림음 종류가 저장되었습니다.');
-  };
-
-  window.handleCustomSoundUpload = function(e, eventKey) {
-    var file = e.target.files && e.target.files[0];
-    if (!file) return;
-    if (file.size > 1.5 * 1024 * 1024) {
-      showToast('파일 크기는 1.5MB 이하만 등록할 수 있습니다.');
-      e.target.value = '';
+  function updatePushStatusText() {
+    var el = document.getElementById('pushStatusText');
+    if (!el) return;
+    if (!popupNotifyEnabled) {
+      el.textContent = '🔕 팝업 알림이 해제되어 있습니다. [알림 허용]을 누르면 다시 켜집니다.';
+      el.style.color = '#64748b';
       return;
     }
-    var reader = new FileReader();
-    reader.onload = function(ev) {
-      customSoundDataMap[eventKey] = { name: file.name, dataUrl: ev.target.result };
-      try {
-        localStorage.setItem(CUSTOM_SOUND_KEY, JSON.stringify(customSoundDataMap));
-      } catch (err) {
-        showToast('브라우저 저장 공간이 부족합니다. 더 작은 파일을 선택해 주세요.');
-        delete customSoundDataMap[eventKey];
-        return;
-      }
-      if (!soundSettings[eventKey]) soundSettings[eventKey] = { enabled: true, type: 'custom' };
-      soundSettings[eventKey].type = 'custom';
-      persistSoundSettings();
-      renderSoundSettingsUI();
-      showToast('[' + file.name + '] 알림음이 등록되었습니다.');
-    };
-    reader.readAsDataURL(file);
-  };
-
-  window.removeCustomSound = function(eventKey) {
-    delete customSoundDataMap[eventKey];
-    try { localStorage.setItem(CUSTOM_SOUND_KEY, JSON.stringify(customSoundDataMap)); } catch (e) {}
-    if (!soundSettings[eventKey]) soundSettings[eventKey] = { enabled: true, type: 'chime' };
-    soundSettings[eventKey].type = 'chime';
-    persistSoundSettings();
-    renderSoundSettingsUI();
-    showToast('내 파일 알림음이 삭제되고 기본 차임벨로 변경되었습니다.');
-  };
-
-  function getAudioCtx() {
-    var Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return null;
-    if (!audioCtx) audioCtx = new Ctx();
-    if (audioCtx.state === 'suspended') {
-      try { audioCtx.resume(); } catch (e) {}
+    if (!('Notification' in window)) {
+      el.textContent = '✅ 앱 내 상단 팝업 알림이 켜져 있습니다. (이 브라우저는 시스템 알림 미지원)';
+      el.style.color = '#047857';
+    } else if (Notification.permission === 'granted') {
+      el.textContent = '✅ 팝업 알림이 허용되어 있습니다. (앱이 백그라운드일 때도 표시)';
+      el.style.color = '#047857';
+    } else if (Notification.permission === 'denied') {
+      el.textContent = '⚠️ 시스템 알림이 차단됨. 브라우저 설정에서 허용해 주세요. (앱 내 팝업은 켜짐)';
+      el.style.color = '#b91c1c';
+    } else {
+      el.textContent = '✅ 앱 내 팝업 알림이 기본 켜짐 상태입니다. [알림 허용]으로 시스템 알림도 켤 수 있습니다.';
+      el.style.color = '#047857';
     }
-    return audioCtx;
   }
 
-  function playTone(ctx, freq, startOffset, duration, type, vol) {
-    var osc = ctx.createOscillator();
-    var gain = ctx.createGain();
-    osc.type = type || 'sine';
-    osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset);
-    gain.gain.setValueAtTime(vol || 0.18, ctx.currentTime + startOffset);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + startOffset + duration);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(ctx.currentTime + startOffset);
-    osc.stop(ctx.currentTime + startOffset + duration);
-  }
-  function playDispatchSound(eventKey, isPreview) {
-    var key = eventKey || 'newOrder';
-    var cfg = soundSettings[key] || { enabled: true, type: 'chime' };
-    if (!isPreview && !cfg.enabled) return;
-    var type = cfg.type || 'chime';
-    var custom = customSoundDataMap[key];
-    if (type === 'custom' && custom && custom.dataUrl) {
-      try {
-        var audio = new Audio(custom.dataUrl);
-        audio.volume = 1.0;
-        audio.play().catch(function() {
-          showToast('알림음 재생이 차단되었습니다. 화면을 한 번 터치한 뒤 다시 시도해 주세요.');
-        });
-        return;
-      } catch (e) {}
+  window.requestPopupNotificationPermission = function() {
+    popupNotifyEnabled = true;
+    try { localStorage.setItem(POPUP_NOTIFY_KEY, 'true'); } catch (e) {}
+    if (!('Notification' in window)) {
+      updatePushStatusText();
+      showPopupNotification('빳데리쟁이 알림 허용', '앱 내 상단 팝업 알림이 활성화되었습니다.');
+      showToast('앱 내 팝업 알림이 활성화되었습니다.');
+      return;
     }
-    var ctx = getAudioCtx();
-    if (!ctx) return;
-    try {
-      if (type === 'cheerful') {
-        playTone(ctx, 523.25, 0.00, 0.18, 'triangle', 0.22); // 도
-        playTone(ctx, 659.25, 0.15, 0.18, 'triangle', 0.22); // 미
-        playTone(ctx, 783.99, 0.30, 0.32, 'triangle', 0.24); // 솔
-      } else if (type === 'siren') {
-        playTone(ctx, 880, 0.00, 0.16, 'sawtooth', 0.14);
-        playTone(ctx, 660, 0.18, 0.16, 'sawtooth', 0.14);
-        playTone(ctx, 880, 0.36, 0.16, 'sawtooth', 0.14);
-        playTone(ctx, 660, 0.54, 0.18, 'sawtooth', 0.14);
-      } else if (type === 'beep') {
-        playTone(ctx, 1000, 0.00, 0.10, 'square', 0.10);
-        playTone(ctx, 1000, 0.15, 0.10, 'square', 0.10);
-      } else if (type === 'doubleDing') {
-        playTone(ctx, 880, 0.00, 0.18, 'sine', 0.22);
-        playTone(ctx, 880, 0.20, 0.26, 'sine', 0.20);
-      } else if (type === 'softMelody') {
-        playTone(ctx, 392.00, 0.00, 0.22, 'sine', 0.18); // 솔
-        playTone(ctx, 493.88, 0.18, 0.22, 'sine', 0.18); // 시
-        playTone(ctx, 587.33, 0.36, 0.24, 'sine', 0.18); // 레
-        playTone(ctx, 783.99, 0.56, 0.38, 'sine', 0.20); // 높은 솔
-      } else if (type === 'highBell') {
-        playTone(ctx, 1318.51, 0.00, 0.45, 'sine', 0.20); // 높은 미
-        playTone(ctx, 1567.98, 0.10, 0.55, 'sine', 0.14); // 높은 솔
-      } else if (type === 'lowPulse') {
-        playTone(ctx, 220, 0.00, 0.22, 'triangle', 0.28);
-        playTone(ctx, 293.66, 0.20, 0.28, 'triangle', 0.26);
+    Notification.requestPermission().then(function(perm) {
+      updatePushStatusText();
+      if (perm === 'granted') {
+        showPopupNotification('빳데리쟁이 알림 설정 완료', '이제 배차 및 가입 요청 시 팝업 알림이 표시됩니다.');
+        showToast('팝업 알림이 활성화되었습니다.');
       } else {
-        playTone(ctx, 783.99, 0.00, 0.25, 'sine', 0.22);
-        playTone(ctx, 1046.50, 0.18, 0.40, 'sine', 0.20);
+        showToast('시스템 알림 권한은 거부되었으나 앱 내 팝업은 유지됩니다.');
+      }
+    }).catch(function() { updatePushStatusText(); });
+  };
+
+  window.disablePopupNotification = function() {
+    popupNotifyEnabled = false;
+    try { localStorage.setItem(POPUP_NOTIFY_KEY, 'false'); } catch (e) {}
+    var banner = document.getElementById('topPopupBanner');
+    if (banner) banner.classList.add('hidden');
+    updatePushStatusText();
+    showToast('팝업 알림이 해제되었습니다.');
+  };
+
+  function showPopupNotification(title, body) {
+    if (!popupNotifyEnabled) return;
+    // 1. 화면 상단 인앱 팝업 배너 즉시 표시 (모든 기기·로컬모드 공통 작동)
+    var banner = document.getElementById('topPopupBanner');
+    var tEl = document.getElementById('topPopupTitle');
+    var bEl = document.getElementById('topPopupText');
+    if (banner && tEl && bEl) {
+      tEl.textContent = title || '알림';
+      bEl.textContent = body || '';
+      banner.classList.remove('hidden');
+      clearTimeout(showPopupNotification._timer);
+      showPopupNotification._timer = setTimeout(function() {
+        banner.classList.add('hidden');
+      }, 4500);
+    }
+    // 2. 브라우저 시스템 팝업 알림 (권한 허용 시 백그라운드에서도 표시)
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(title, {
+          body: body || '',
+          icon: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%232563eb'/%3E%3Cpath d='M108 32L52 108h40l-8 52 56-76h-40l8-52z' fill='%23facc15' stroke='%23ffffff' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E",
+          tag: 'bbatteryman-' + Date.now()
+        });
       }
     } catch (e) {}
   }
@@ -1282,6 +1271,134 @@ const FIREBASE_CONFIG = {
     playDispatchSound(eventKey || 'newOrder', true);
     showToast('알림음 미리듣기 재생 중');
   };
+
+  function renderSoundSettingsUI() {
+    var box = document.getElementById('soundSettingsList');
+    if (!box) return;
+    box.innerHTML = SOUND_EVENTS.map(function(ev) {
+      var st = soundSettings[ev.key] || { enabled: true, type: ev.defaultType };
+      var custom = customSoundDataMap[ev.key];
+      var isCustom = st.type === 'custom';
+      return '<div class="card" style="padding:10px 12px; margin-bottom:8px; background:#f8fafc;">' +
+        '<div class="row-between" style="margin-bottom:6px;">' +
+          '<label style="display:flex; align-items:center; gap:6px; font-size:13px; font-weight:800; color:#0f172a; cursor:pointer;">' +
+            '<input type="checkbox" ' + (st.enabled ? 'checked' : '') + ' onchange="toggleSoundEvent(\'' + ev.key + '\', this.checked)"> ' +
+            esc(ev.label) +
+          '</label>' +
+          '<button type="button" class="btn btn-outline btn-sm" style="padding:4px 8px; font-size:11px;" onclick="previewDispatchSound(\'' + ev.key + '\')">🔊 미리듣기</button>' +
+        '</div>' +
+        '<select class="form-control" style="padding:7px 9px; font-size:12.5px;" onchange="changeSoundType(\'' + ev.key + '\', this.value)">' +
+          '<option value="chime"' + (st.type === 'chime' ? ' selected' : '') + '>기본 차임벨</option>' +
+          '<option value="cheerful"' + (st.type === 'cheerful' ? ' selected' : '') + '>경쾌한 딩동댕</option>' +
+          '<option value="siren"' + (st.type === 'siren' ? ' selected' : '') + '>긴급 알림음</option>' +
+          '<option value="beep"' + (st.type === 'beep' ? ' selected' : '') + '>짧은 삐삐음</option>' +
+          '<option value="doubleDing"' + (st.type === 'doubleDing' ? ' selected' : '') + '>이중 띠링</option>' +
+          '<option value="melody"' + (st.type === 'melody' ? ' selected' : '') + '>부드러운 멜로디</option>' +
+          '<option value="bell"' + (st.type === 'bell' ? ' selected' : '') + '>높은 종소리</option>' +
+          '<option value="lowTone"' + (st.type === 'lowTone' ? ' selected' : '') + '>묵직한 저음</option>' +
+          '<option value="custom"' + (isCustom ? ' selected' : '') + '>🎵 내 파일 알림음</option>' +
+        '</select>' +
+        (isCustom
+          ? '<div style="margin-top:6px; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">' +
+              '<label class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px;">📁 파일 선택 (MP3/WAV)<input type="file" accept="audio/*" style="display:none;" onchange="uploadCustomSound(\'' + ev.key + '\', event)"></label>' +
+              (custom
+                ? '<span class="muted" style="flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(custom.name) + '</span>' +
+                  '<button type="button" class="inv-mini-btn del" onclick="deleteCustomSound(\'' + ev.key + '\')">삭제</button>'
+                : '<span class="muted">1.5MB 이하 권장</span>') +
+            '</div>'
+          : '') +
+      '</div>';
+    }).join('');
+  }
+
+  window.toggleSoundEvent = function(key, checked) {
+    if (!soundSettings[key]) soundSettings[key] = { enabled: true, type: 'chime' };
+    soundSettings[key].enabled = !!checked;
+    persistSoundSettings();
+  };
+
+  window.changeSoundType = function(key, type) {
+    if (!soundSettings[key]) soundSettings[key] = { enabled: true, type: 'chime' };
+    soundSettings[key].type = type;
+    persistSoundSettings();
+    renderSoundSettingsUI();
+  };
+
+  window.uploadCustomSound = function(key, e) {
+    var file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (file.size > 1500000) {
+      showToast('파일 크기는 1.5MB 이하로 선택해 주세요.');
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function(ev) {
+      customSoundDataMap[key] = { name: file.name, dataUrl: ev.target.result };
+      try {
+        localStorage.setItem(CUSTOM_SOUND_KEY, JSON.stringify(customSoundDataMap));
+      } catch (err) {
+        showToast('저장 공간이 부족해 파일을 저장할 수 없습니다.');
+      }
+      renderSoundSettingsUI();
+      showToast('[' + file.name + '] 알림음이 등록되었습니다.');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  window.deleteCustomSound = function(key) {
+    delete customSoundDataMap[key];
+    try {
+      localStorage.setItem(CUSTOM_SOUND_KEY, JSON.stringify(customSoundDataMap));
+    } catch (e) {}
+    renderSoundSettingsUI();
+    showToast('등록된 파일 알림음이 삭제되었습니다.');
+  };
+
+  function playToneSequence(notes) {
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      var now = audioCtx.currentTime;
+      notes.forEach(function(n) {
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.type = n.type || 'sine';
+        osc.frequency.setValueAtTime(n.freq, now + n.start);
+        gain.gain.setValueAtTime(0.001, now + n.start);
+        gain.gain.exponentialRampToValueAtTime(n.vol || 0.25, now + n.start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + n.start + n.dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + n.start);
+        osc.stop(now + n.start + n.dur + 0.02);
+      });
+    } catch (e) {}
+  }
+
+  function playDispatchSound(eventKey, force) {
+    var st = soundSettings[eventKey] || { enabled: true, type: 'chime' };
+    if (!force && !st.enabled) return;
+    if (st.type === 'custom' && customSoundDataMap[eventKey] && customSoundDataMap[eventKey].dataUrl) {
+      try {
+        var a = new Audio(customSoundDataMap[eventKey].dataUrl);
+        a.play().catch(function() {});
+        return;
+      } catch (e) {}
+    }
+    var seqs = {
+      chime: [{ freq: 523, start: 0, dur: 0.25 }, { freq: 659, start: 0.15, dur: 0.35 }],
+      cheerful: [{ freq: 523, start: 0, dur: 0.15 }, { freq: 659, start: 0.14, dur: 0.15 }, { freq: 784, start: 0.28, dur: 0.3 }],
+      siren: [{ freq: 880, start: 0, dur: 0.18, type: 'sawtooth', vol: 0.18 }, { freq: 660, start: 0.18, dur: 0.18, type: 'sawtooth', vol: 0.18 }, { freq: 880, start: 0.36, dur: 0.18, type: 'sawtooth', vol: 0.18 }],
+      beep: [{ freq: 1000, start: 0, dur: 0.1 }, { freq: 1000, start: 0.16, dur: 0.1 }],
+      doubleDing: [{ freq: 880, start: 0, dur: 0.22 }, { freq: 1175, start: 0.18, dur: 0.35 }],
+      melody: [{ freq: 587, start: 0, dur: 0.18 }, { freq: 659, start: 0.16, dur: 0.18 }, { freq: 784, start: 0.32, dur: 0.18 }, { freq: 1046, start: 0.48, dur: 0.35 }],
+      bell: [{ freq: 1318, start: 0, dur: 0.55, vol: 0.2 }],
+      lowTone: [{ freq: 220, start: 0, dur: 0.35, type: 'triangle' }, { freq: 196, start: 0.28, dur: 0.4, type: 'triangle' }]
+    };
+    playToneSequence(seqs[st.type] || seqs.chime);
+  }
 
   function pad2(n) {
     return n < 10 ? '0' + n : '' + n;
@@ -1445,6 +1562,14 @@ const FIREBASE_CONFIG = {
         if (o && o.id) knownOrderIds[o.id] = true;
       });
     }
+    knownPendingUserIds = {};
+    if (db && Array.isArray(db.users)) {
+      db.users.forEach(function(u) {
+        if (u && u.role === 'driver' && u.status === 'pending') {
+          knownPendingUserIds[u.id] = true;
+        }
+      });
+    }
   }
 
   function initFirebaseSync() {
@@ -1465,6 +1590,7 @@ const FIREBASE_CONFIG = {
           var remote = snap.data();
           if (remote && remote.payload) {
             var prevKnown = Object.assign({}, knownOrderIds);
+            var prevPending = Object.assign({}, knownPendingUserIds);
             var hadSnapshot = isRemoteReady;
             isApplyingRemote = true;
             try {
@@ -1474,12 +1600,18 @@ const FIREBASE_CONFIG = {
                 syncInvMeta();
                 try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
 
-                // 새 오더가 다른 기기에서 등록되었는지 감지하여 알림음 재생
-                var hasNewOrder = false;
+                // 새 오더 및 새 가입 승인 요청 감지
+                var newOrderObj = null;
                 if (hadSnapshot && Array.isArray(db.orders)) {
                   db.orders.forEach(function(o) {
-                    if (o && o.id && !prevKnown[o.id]) {
-                      hasNewOrder = true;
+                    if (o && o.id && !prevKnown[o.id]) newOrderObj = o;
+                  });
+                }
+                var newPendingUser = null;
+                if (hadSnapshot && Array.isArray(db.users)) {
+                  db.users.forEach(function(u) {
+                    if (u && u.role === 'driver' && u.status === 'pending' && !prevPending[u.id]) {
+                      newPendingUser = u;
                     }
                   });
                 }
@@ -1495,10 +1627,21 @@ const FIREBASE_CONFIG = {
                   }
                   currentUser = updatedUser;
                 }
-                renderAll();
-                if (hasNewOrder) {
+                // 단가표 입력 중일 때는 입력창이 튕기지 않도록 전체 리렌더 생략
+                var activeEl = document.activeElement;
+                var isEditingPrice = activeEl && activeEl.classList && activeEl.classList.contains('price-input');
+                if (!isEditingPrice) {
+                  renderAll();
+                }
+                if (newOrderObj) {
                   playDispatchSound('newOrder');
+                  showPopupNotification('🔔 새 배차 오더 도착', (newOrderObj.vehicle || '') + ' · ' + (newOrderObj.address || ''));
                   showToast('🔔 새로운 배차 오더가 도착했습니다!');
+                }
+                if (newPendingUser && isAdmin()) {
+                  playDispatchSound('signupReq');
+                  showPopupNotification('👷 기사 가입 승인 요청', newPendingUser.name + ' (' + newPendingUser.phone + ')님이 가입을 신청했습니다.');
+                  showToast('👷 [' + newPendingUser.name + '] 기사 가입 승인 요청이 도착했습니다!');
                 }
               }
             } catch (err) {}
@@ -1642,7 +1785,14 @@ const FIREBASE_CONFIG = {
     var phone = document.getElementById('suPhone').value.trim();
     var id = document.getElementById('suId').value.trim();
     var pw = document.getElementById('suPw').value.trim();
-    var bank = document.getElementById('suBank').value.trim();
+    var bankName = document.getElementById('suBankName').value.trim();
+    var bankNum = document.getElementById('suBankNum').value.trim();
+    var bankOwner = document.getElementById('suBankOwner').value.trim();
+
+    var bankStr = '미등록';
+    if (bankName || bankNum) {
+      bankStr = (bankName ? bankName + ' ' : '') + bankNum + (bankOwner ? ' (예금주: ' + bankOwner + ')' : '');
+    }
 
     if (db.users.some(function(u) { return u.id === id; })) {
       showToast('이미 존재하는 아이디입니다.');
@@ -1651,7 +1801,7 @@ const FIREBASE_CONFIG = {
     db.users.push({
       id: id, pw: pw, name: name, phone: phone,
       role: 'driver', status: 'pending',
-      bank: bank || '미등록'
+      bank: bankStr.trim() || '미등록'
     });
     saveDB();
     document.getElementById('signupForm').reset();
@@ -2079,7 +2229,11 @@ const FIREBASE_CONFIG = {
     var margin = (Number(p.sellPrice) || 0) - (Number(p.depositPrice) || 0);
     var badge = document.getElementById('marginBadge-' + spec);
     if (badge) badge.textContent = '마진 ' + fmtWon(margin);
-    saveDB();
+    // 입력할 때마다 Firestore 동기화/리렌더로 커서가 튕기는 현상 방지 (0.6초 디바운스 저장)
+    clearTimeout(priceSaveTimer);
+    priceSaveTimer = setTimeout(function() {
+      saveDB();
+    }, 600);
   };
 
   /* ==================== 4. 정산캘린더 ==================== */
@@ -2554,6 +2708,7 @@ const FIREBASE_CONFIG = {
       obj.photos = [];
       db.orders.unshift(obj);
       playDispatchSound('newOrder');
+      showPopupNotification('🔔 새 배차 오더 등록', obj.vehicle + ' · ' + obj.address);
       showToast('새 오더가 등록되었습니다.');
     }
     saveDB();
@@ -2805,7 +2960,10 @@ const FIREBASE_CONFIG = {
             var map = db.inventory[brand] || {};
             var qty = Number(map[spec]) || 0;
             return '<div style="display:flex; align-items:center; justify-content:space-between; padding:6px 4px;">' +
-              '<span style="font-size:13px; font-weight:700; color:#334155;">' + esc(brand) + '</span>' +
+              '<div style="display:flex; align-items:center; gap:6px;">' +
+                '<span style="font-size:13px; font-weight:700; color:#334155;">' + esc(brand) + '</span>' +
+                (isAdmin() ? '<button type="button" class="inv-mini-btn del" style="padding:2px 6px; font-size:10px;" onclick="event.stopPropagation(); deleteInvBrand(\'' + esc(brand) + '\')">삭제</button>' : '') +
+              '</div>' +
               '<div class="inv-ctrl">' +
                 (canEdit ? '<button type="button" class="inv-btn" onclick="event.stopPropagation(); changeStock(\'' + esc(brand) + '\',\'' + esc(spec) + '\',-1)">−</button>' : '') +
                 (canEdit
@@ -2872,27 +3030,17 @@ const FIREBASE_CONFIG = {
       showToast('[' + name + '] 브랜드가 추가되었습니다.');
     });
   };
-  window.addInvSpec = function() {
-    if (!hasPerm('editInv')) return;
-    openInvInputModal('품목(규격) 추가', '새 품목(규격)명', '', '예: DIN100, AGM80', function(name) {
-      syncInvMeta();
-      if (db.specs.indexOf(name) !== -1) {
-        showToast('이미 존재하는 품목(규격)입니다.');
-        return;
-      }
-      db.specs.push(name);
-      db.brands.forEach(function(b) {
-        if (!db.inventory[b]) db.inventory[b] = {};
-        db.inventory[b][name] = 0;
-      });
-      if (!db.prices[name]) {
-        db.prices[name] = { buyPrice: 0, depositPrice: 0, sellPrice: 0 };
-      }
-      syncInvMeta();
-      saveDB();
-      renderAll();
-      showToast('[' + name + '] 품목(규격)이 추가되었습니다.');
-    });
+  window.deleteInvBrand = function(brand) {
+    if (!isAdmin()) return;
+    syncInvMeta();
+    db.brands = db.brands.filter(function(b) { return b !== brand; });
+    if (db.inventory && db.inventory[brand]) {
+      delete db.inventory[brand];
+    }
+    syncInvMeta();
+    saveDB();
+    renderAll();
+    showToast('[' + brand + '] 브랜드가 삭제되었습니다.');
   };
   window.openInvInputModal = function(title, label, defaultVal, placeholder, cb, inputType) {
     document.getElementById('invInputModalTitle').textContent = title || '항목 추가';
