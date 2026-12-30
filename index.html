@@ -1691,7 +1691,7 @@ const FIREBASE_CONFIG = {
                   showPopupNotification('🔔 새 배차 오더 도착', (newOrderObj.vehicle || '') + ' · ' + (newOrderObj.address || ''));
                   showToast('🔔 새로운 배차 오더가 도착했습니다!');
                 }
-                if (newPendingUser && isAdmin()) {
+                if (newPendingUser && currentUser) {
                   playDispatchSound('signupReq');
                   showPopupNotification('👷 기사 가입 승인 요청', newPendingUser.name + ' (' + newPendingUser.phone + ')님이 가입을 신청했습니다.');
                   showToast('👷 [' + newPendingUser.name + '] 기사 가입 승인 요청이 도착했습니다!');
@@ -2176,6 +2176,7 @@ const FIREBASE_CONFIG = {
     saveDB();
     renderAll();
     playDispatchSound('accept');
+    showPopupNotification('🚗 배차 수락', (o.vehicle || '') + ' · ' + (currentUser ? currentUser.name : '') + ' 기사가 수락했습니다.');
     // 수락 즉시 휴대폰 위치 권한 요청 및 GPS 추적 시작
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -2703,6 +2704,46 @@ const FIREBASE_CONFIG = {
     showToast('폐배터리 미반납 금액 설정이 저장되었습니다.');
   };
 
+  /* ==================== 6. 기사승인 (관리자) ==================== */
+  function renderDrivers() {
+    var box = document.getElementById('driversApprovalList');
+    if (!box) return;
+    var adminIdEl = document.getElementById('adminNewId');
+    if (adminIdEl && currentUser && isAdmin() && !adminIdEl.value) {
+      adminIdEl.value = currentUser.id || '';
+    }
+    var drivers = (db.users || []).filter(function(u) { return u.role === 'driver'; });
+    if (!drivers.length) {
+      box.innerHTML = '<div class="card" style="text-align:center; color:#64748b; padding:24px;">가입된 기사가 없습니다.</div>';
+      return;
+    }
+    // 승인 대기(pending) 기사를 상단에 먼저 표시
+    drivers.sort(function(a, b) {
+      if (a.status === 'pending' && b.status !== 'pending') return -1;
+      if (a.status !== 'pending' && b.status === 'pending') return 1;
+      return 0;
+    });
+    box.innerHTML = drivers.map(function(d) {
+      var isApproved = d.status === 'approved';
+      return '<div class="card" style="padding:12px; margin-bottom:10px;' + (!isApproved ? ' border:1.5px solid #f59e0b; background:#fffbeb;' : '') + '">' +
+        '<div class="row-between" style="margin-bottom:6px;">' +
+          '<div>' +
+            '<strong style="font-size:15px; color:var(--navy);">' + esc(d.name) + '</strong> ' +
+            '<span class="badge ' + (isApproved ? 'b-done' : 'b-pending') + '">' + (isApproved ? '승인됨' : '승인 대기') + '</span>' +
+          '</div>' +
+          '<span class="muted">ID: <b>' + esc(d.id) + '</b></span>' +
+        '</div>' +
+        '<div style="font-size:12.5px; color:#334155; margin-bottom:4px;">📞 ' + esc(d.phone) + '</div>' +
+        '<div style="font-size:12px; color:#475569; margin-bottom:10px;">💳 정산 계좌: ' + esc(d.bank || '미등록') + '</div>' +
+        '<div style="display:flex; gap:6px;">' +
+          '<button type="button" class="btn ' + (isApproved ? 'btn-amber' : 'btn-emerald') + ' btn-sm" style="flex:1;" onclick="toggleDriverApproval(\'' + esc(d.id) + '\')">' + (isApproved ? '승인 취소' : '✅ 가입 승인') + '</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" onclick="openDriverEditModal(\'' + esc(d.id) + '\')">수정</button>' +
+          '<button type="button" class="btn btn-red btn-sm" onclick="deleteDriver(\'' + esc(d.id) + '\')">삭제</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
   window.toggleDriverApproval = function(id) {
     var u = getUserById(id);
     if (!u) return;
@@ -3061,6 +3102,7 @@ const FIREBASE_CONFIG = {
     renderAll();
     updateGpsWatchState();
     playDispatchSound('complete');
+    showPopupNotification('✅ 오더 완료', (o.vehicle || '') + ' · ' + fmtWon(o.amount));
     showToast('오더가 완료 처리되었습니다.');
   };
 
@@ -3126,6 +3168,7 @@ const FIREBASE_CONFIG = {
     closeModal('scrapReturnModal');
     renderAll();
     playDispatchSound('scrapReturn');
+    showPopupNotification('🔋 배터리 반납 완료', (o.vehicle || '') + ' 폐배터리 입고 반납이 완료되었습니다.');
     showToast('폐배터리 사무실 입고 및 반납 완료 처리되었습니다.');
   };
 
