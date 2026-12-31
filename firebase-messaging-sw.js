@@ -1,59 +1,72 @@
 importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
 
-firebase.initializeApp({
+const firebaseConfig = {
   apiKey: "AIzaSyCUyvGyiFoC7M4Cmo2T98A91Z6wPaGUTGQ",
   authDomain: "bbatteryman-b0050.firebaseapp.com",
   projectId: "bbatteryman-b0050",
   storageBucket: "bbatteryman-b0050.firebasestorage.app",
   messagingSenderId: "369339535570",
   appId: "1:369339535570:web:30690078cf06936d941d0b"
-});
+};
 
+firebase.initializeApp(firebaseConfig);
 const messaging = firebase.messaging();
 
-// 상단바 알림 모두 지우는 공통 함수
-async function clearAllNotifications() {
-  const notifications = await self.registration.getNotifications();
-  notifications.forEach((n) => n.close());
-}
-
-// 앱이 꺼져 있거나 화면이 꺼진 상태에서 푸시가 올 때 실행
+// 백그라운드 푸시 수신 시 (고유 tag로 알림이 덮어씌워지지 않고 목록으로 쌓임)
 messaging.onBackgroundMessage((payload) => {
-  if (payload.notification) return;
+  const data = payload.data || {};
+  const notif = payload.notification || {};
+  const title = data.title || notif.title || '빳데리쟁이 알림';
+  const body = data.body || notif.body || '';
+  const targetTab = data.targetTab || 'orders';
+  const orderId = data.orderId || '';
+  const uniqueTag = data.tag || ('bbattery-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6));
 
-  const title = payload.data?.title || '빳데리쟁이 알림';
-  const body = payload.data?.body || '';
-
-  return self.registration.showNotification(title, {
+  self.registration.showNotification(title, {
     body: body,
     icon: './icon-192.png',
-    badge: './badge-96.png',
-    tag: 'bbatteryman-alert',
+    badge: './icon-192.png',
+    tag: uniqueTag,
     renotify: true,
-    requireInteraction: true,
-    vibrate: [200, 100, 200]
+    requireInteraction: false,
+    data: {
+      targetTab: targetTab,
+      orderId: orderId,
+      url: './?tab=' + encodeURIComponent(targetTab) + (orderId ? '&orderId=' + encodeURIComponent(orderId) : '')
+    }
   });
 });
 
-// 상단바 알림을 눌렀을 때: 모든 알림 닫고 앱 열기
+// 알림 클릭 시 해당 탭으로 앱 열기
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const data = event.notification.data || {};
+  const targetTab = data.targetTab || 'orders';
+  const orderId = data.orderId || '';
+  const targetUrl = './?tab=' + encodeURIComponent(targetTab) + (orderId ? '&orderId=' + encodeURIComponent(orderId) : '');
+
   event.waitUntil(
-    clearAllNotifications().then(() => {
-      return self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-        for (let i = 0; i < list.length; i++) {
-          if ('focus' in list[i]) return list[i].focus();
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      for (let i = 0; i < windowClients.length; i++) {
+        const client = windowClients[i];
+        if ('focus' in client) {
+          client.postMessage({ type: 'OPEN_TAB', tab: targetTab, orderId: orderId });
+          return client.focus();
         }
-        if (self.clients.openWindow) return self.clients.openWindow('./');
-      });
+      }
+      if (clients.openWindow) {
+        return clients.openWindow(targetUrl);
+      }
     })
   );
 });
 
-// 앱을 직접 실행하거나 화면으로 돌아왔을 때 상단바 알림 모두 지우기
+// 앱 열었을 때 기존 알림 닫기 요청 처리
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'CLEAR_NOTIFICATIONS') {
-    event.waitUntil(clearAllNotifications());
+    self.registration.getNotifications().then((list) => {
+      list.forEach((n) => n.close());
+    });
   }
 });
