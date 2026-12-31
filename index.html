@@ -791,7 +791,7 @@
   </nav>
 </div>
 
-<!-- ==================== 오더 등록/수정 모달 (브랜드 삭제 + 규격/수량 다중 추가) ==================== -->
+<!-- ==================== 오더 등록/수정 모달 (지역 선택 + 상세주소 + 배터리 다중 추가) ==================== -->
 <div id="orderModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('orderModal')">
   <div class="modal-sheet">
     <div class="modal-head">
@@ -828,7 +828,15 @@
       </div>
       <div class="form-group">
         <label class="form-label">출동 주소 *</label>
-        <input id="ofAddress" class="form-control" type="text" placeholder="예: 울산 북구 산업로 100" required>
+        <div style="display:grid; grid-template-columns:105px 1fr; gap:6px;">
+          <select id="ofRegion" class="form-control" required>
+            <option value="경주">경주</option>
+            <option value="포항">포항</option>
+            <option value="영천">영천</option>
+            <option value="울산">울산</option>
+          </select>
+          <input id="ofAddress" class="form-control" type="text" placeholder="상세주소 (예: 북구 산업로 100)" required>
+        </div>
       </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
         <div class="form-group">
@@ -1136,7 +1144,7 @@ const FIREBASE_CONFIG = {
   var ccBaseAmount = 0;
   var ccCurrentScrapFee = 0;
   var ccCurrentBank = '';
-  var orderBatteryItems = []; // 다중 배터리 규격/수량 임시 상태
+  var orderBatteryItems = [];
 
   var firestoreDb = null;
   var firestoreDocRef = null;
@@ -1508,7 +1516,7 @@ const FIREBASE_CONFIG = {
         {
           id: 'ORD-101', type: '배터리 교체', vehicle: '그랜저 IG',
           batteries: [{ spec: '80L', qty: 1 }], spec: '80L',
-          phone: '010-2233-4455', address: '울산 북구 농소동 산업로 120',
+          phone: '010-2233-4455', region: '울산', address: '울산 북구 농소동 산업로 120',
           lat: 35.6295, lng: 129.3490, amount: 115000, payment: '계좌이체',
           status: 'wait', driverId: '', scrapReturned: false, stockDeducted: false,
           createdDate: t, createdTime: '09:15', acceptedTime: '', doneTime: '',
@@ -1517,7 +1525,7 @@ const FIREBASE_CONFIG = {
         {
           id: 'ORD-102', type: '점프 작업', vehicle: '5톤 화물트럭',
           brand: '', spec: '24V',
-          phone: '010-7788-9900', address: '울산 남구 삼산로 254',
+          phone: '010-7788-9900', region: '울산', address: '울산 남구 삼산로 254',
           lat: 35.5390, lng: 129.3350, amount: 50000, payment: '카드',
           status: 'go', driverId: 'kim', scrapReturned: false, stockDeducted: false,
           createdDate: t, createdTime: '09:40', acceptedTime: '09:45', doneTime: '',
@@ -1526,7 +1534,7 @@ const FIREBASE_CONFIG = {
         {
           id: 'ORD-103', type: '배터리 교체', vehicle: '쏘렌토 MQ4',
           batteries: [{ spec: 'AGM70', qty: 1 }], spec: 'AGM70',
-          phone: '010-3344-5566', address: '울산 중구 성남동 190',
+          phone: '010-3344-5566', region: '울산', address: '울산 중구 성남동 190',
           lat: 35.5540, lng: 129.3200, amount: 220000, payment: '계좌이체',
           status: 'done', driverId: 'lee', scrapReturned: true, stockDeducted: true,
           createdDate: t, createdTime: '08:10', acceptedTime: '08:15', doneTime: '08:50',
@@ -2084,12 +2092,11 @@ const FIREBASE_CONFIG = {
     }
   };
 
-  /* ==================== 배터리 다중 행 UI & 자동 계산 ==================== */
+  /* ==================== 배터리 다중 행 UI & 자동 계산 (누적 버그 수정) ==================== */
   function renderOrderBatteryRows() {
     var box = document.getElementById('ofBatteryRows');
     if (!box) return;
     syncInvMeta();
-    var specOpts = SPECS.map(function(s) { return '<option value="' + esc(s) + '">' + esc(s) + '</option>'; }).join('');
     box.innerHTML = orderBatteryItems.map(function(item, idx) {
       var qtyOpts = '';
       for (var q = 1; q <= 10; q++) {
@@ -2099,8 +2106,8 @@ const FIREBASE_CONFIG = {
         return '<option value="' + esc(s) + '"' + (item.spec === s ? ' selected' : '') + '>' + esc(s) + '</option>';
       }).join('');
       return '<div class="bat-item-row">' +
-        '<select class="form-control" style="padding:9px 10px;" onchange="updateOrderBatteryRow(' + idx + ', \'spec\', this.value)">' + selSpecOpts + '</select>' +
-        '<select class="form-control" style="padding:9px 6px;" onchange="updateOrderBatteryRow(' + idx + ', \'qty\', this.value)">' + qtyOpts + '</select>' +
+        '<select class="form-control bat-spec-select" style="padding:9px 10px;" onchange="updateOrderBatteryRow(' + idx + ', \'spec\', this.value)">' + selSpecOpts + '</select>' +
+        '<select class="form-control bat-qty-select" style="padding:9px 6px;" onchange="updateOrderBatteryRow(' + idx + ', \'qty\', this.value)">' + qtyOpts + '</select>' +
         '<button type="button" class="bat-item-del" title="삭제" onclick="removeOrderBatteryRow(' + idx + ')">✕</button>' +
       '</div>';
     }).join('');
@@ -2125,18 +2132,37 @@ const FIREBASE_CONFIG = {
 
   window.updateOrderBatteryRow = function(idx, field, val) {
     if (!orderBatteryItems[idx]) return;
-    if (field === 'qty') orderBatteryItems[idx].qty = Math.max(1, Number(val) || 1);
-    else orderBatteryItems[idx].spec = val;
+    if (field === 'qty') {
+      orderBatteryItems[idx].qty = Math.max(1, parseInt(val, 10) || 1);
+    } else {
+      orderBatteryItems[idx].spec = String(val);
+    }
     autoFillBatteriesPrice();
   };
 
   function autoFillBatteriesPrice() {
-    var total = orderBatteryItems.reduce(function(sum, b) {
-      var p = db.prices && db.prices[b.spec];
-      var sell = p ? (Number(p.sellPrice) || 0) : 0;
-      return sum + sell * (Number(b.qty) || 1);
-    }, 0);
-    document.getElementById('ofAmount').value = total;
+    var total = 0;
+    var rows = document.querySelectorAll('#ofBatteryRows .bat-item-row');
+    if (rows.length > 0) {
+      rows.forEach(function(row) {
+        var specEl = row.querySelector('.bat-spec-select');
+        var qtyEl = row.querySelector('.bat-qty-select');
+        var spec = specEl ? specEl.value : '';
+        var qty = qtyEl ? (parseInt(qtyEl.value, 10) || 1) : 1;
+        var p = db.prices && db.prices[spec];
+        var sell = p ? (parseInt(p.sellPrice, 10) || 0) : 0;
+        total += sell * qty;
+      });
+    } else {
+      for (var i = 0; i < orderBatteryItems.length; i++) {
+        var item = orderBatteryItems[i];
+        var p2 = db.prices && db.prices[item.spec];
+        var sell2 = p2 ? (parseInt(p2.sellPrice, 10) || 0) : 0;
+        total += sell2 * (parseInt(item.qty, 10) || 1);
+      }
+    }
+    var amtEl = document.getElementById('ofAmount');
+    if (amtEl) amtEl.value = total;
   }
 
   function populateJumpSelect() {
@@ -2166,7 +2192,7 @@ const FIREBASE_CONFIG = {
   window.autoFillJumpPrice = function() {
     var key = document.getElementById('ofJumpKind').value;
     var item = (db.jumpItems || []).find(function(x) { return x.key === key; });
-    if (item) document.getElementById('ofAmount').value = Number(item.price) || 0;
+    if (item) document.getElementById('ofAmount').value = parseInt(item.price, 10) || 0;
   };
 
   window.openOrderModal = function(id) {
@@ -2186,13 +2212,34 @@ const FIREBASE_CONFIG = {
         if (!orderBatteryItems.length) orderBatteryItems = [{ spec: SPECS[0] || '', qty: 1 }];
       }
       document.getElementById('ofPhone').value = o.phone || '';
-      document.getElementById('ofAddress').value = o.address || '';
+      var addr = (o.address || '').trim();
+      var regionEl = document.getElementById('ofRegion');
+      var regions = ['경주', '포항', '영천', '울산'];
+      var matchedRegion = '';
+      if (o.region && regions.indexOf(o.region) !== -1) {
+        matchedRegion = o.region;
+      } else {
+        for (var ri = 0; ri < regions.length; ri++) {
+          if (addr.indexOf(regions[ri]) === 0) {
+            matchedRegion = regions[ri];
+            break;
+          }
+        }
+      }
+      if (matchedRegion) {
+        regionEl.value = matchedRegion;
+        addr = addr.replace(new RegExp('^' + matchedRegion + '\\s*'), '');
+      } else {
+        regionEl.value = '경주';
+      }
+      document.getElementById('ofAddress').value = addr;
       document.getElementById('ofAmount').value = (o.baseAmount != null) ? (Number(o.baseAmount) || 0) : (Number(o.amount) || 0);
       document.getElementById('ofPay').value = o.payment || '계좌이체';
       document.getElementById('ofMemo').value = o.memo || '';
     } else {
       document.getElementById('orderForm').reset();
       document.getElementById('ofType').value = '배터리 교체';
+      document.getElementById('ofRegion').value = '경주';
       orderBatteryItems = [{ spec: SPECS[0] || '', qty: 1 }];
     }
     onOrderTypeChange();
@@ -2218,6 +2265,10 @@ const FIREBASE_CONFIG = {
       ? document.getElementById('ofJumpKind').value
       : batteries.map(function(b) { return b.spec + (b.qty > 1 ? '×' + b.qty : ''); }).join(', ');
 
+    var region = document.getElementById('ofRegion').value;
+    var detailAddr = document.getElementById('ofAddress').value.trim();
+    var fullAddr = detailAddr.indexOf(region) === 0 ? detailAddr : (region + ' ' + detailAddr).trim();
+
     var obj = {
       type: type,
       vehicle: document.getElementById('ofVehicle').value.trim(),
@@ -2225,7 +2276,8 @@ const FIREBASE_CONFIG = {
       batteries: batteries,
       spec: specSummary,
       phone: document.getElementById('ofPhone').value.trim(),
-      address: document.getElementById('ofAddress').value.trim(),
+      region: region,
+      address: fullAddr,
       baseAmount: baseAmt,
       amount: finalAmt,
       payment: pay,
