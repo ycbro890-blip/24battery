@@ -12,9 +12,14 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging();
 
+// 상단바 알림 모두 지우는 공통 함수
+async function clearAllNotifications() {
+  const notifications = await self.registration.getNotifications();
+  notifications.forEach((n) => n.close());
+}
+
 // 앱이 꺼져 있거나 화면이 꺼진 상태에서 푸시가 올 때 실행
 messaging.onBackgroundMessage((payload) => {
-  // notification 필드가 오면 FCM이 자동 표시하므로 중복 방지
   if (payload.notification) return;
 
   const title = payload.data?.title || '빳데리쟁이 알림';
@@ -22,8 +27,8 @@ messaging.onBackgroundMessage((payload) => {
 
   return self.registration.showNotification(title, {
     body: body,
-    icon: './icon-192.png',   // 알림창 내렸을 때 보이는 컬러 번개 아이콘
-    badge: './badge-96.png',  // 상단바에 뜨는 투명 배경 흰색 번개 아이콘
+    icon: './icon-192.png',
+    badge: './badge-96.png',
     tag: 'bbatteryman-alert',
     renotify: true,
     requireInteraction: true,
@@ -31,15 +36,24 @@ messaging.onBackgroundMessage((payload) => {
   });
 });
 
-// 상단바 알림을 눌렀을 때 앱 열기
+// 상단바 알림을 눌렀을 때: 모든 알림 닫고 앱 열기
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-      for (let i = 0; i < list.length; i++) {
-        if ('focus' in list[i]) return list[i].focus();
-      }
-      if (self.clients.openWindow) return self.clients.openWindow('./');
+    clearAllNotifications().then(() => {
+      return self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+        for (let i = 0; i < list.length; i++) {
+          if ('focus' in list[i]) return list[i].focus();
+        }
+        if (self.clients.openWindow) return self.clients.openWindow('./');
+      });
     })
   );
+});
+
+// 앱을 직접 실행하거나 화면으로 돌아왔을 때 상단바 알림 모두 지우기
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'CLEAR_NOTIFICATIONS') {
+    event.waitUntil(clearAllNotifications());
+  }
 });
