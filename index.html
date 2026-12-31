@@ -1730,12 +1730,12 @@ const FIREBASE_CONFIG = {
                 }
                 if (newOrderObj) {
                   playDispatchSound('newOrder');
-                   showPopupNotification('🔔 새 배차 오더 도착', (newOrderObj.vehicle || '') + ' · ' + (newOrderObj.address || ''));
+                  // showPopupNotification('🔔 새 배차 오더 도착', (newOrderObj.vehicle || '') + ' · ' + (newOrderObj.address || ''));
                   showToast('🔔 새로운 배차 오더가 도착했습니다!');
                 }
                 if (newPendingUser && currentUser) {
                   playDispatchSound('signupReq');
-                   showPopupNotification('👷 기사 가입 승인 요청', newPendingUser.name + ' (' + newPendingUser.phone + ')님이 가입을 신청했습니다.');
+                  // showPopupNotification('👷 기사 가입 승인 요청', newPendingUser.name + ' (' + newPendingUser.phone + ')님이 가입을 신청했습니다.');
                   showToast('👷 [' + newPendingUser.name + '] 기사 가입 승인 요청이 도착했습니다!');
                 }
               }
