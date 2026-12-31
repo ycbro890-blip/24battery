@@ -1748,12 +1748,12 @@ const FIREBASE_CONFIG = {
                 }
                 if (newOrderObj) {
                   playDispatchSound('newOrder');
-                  showPopupNotification('🔔 새 배차 오더 도착', (newOrderObj.vehicle || '') + ' · ' + (newOrderObj.address || ''));
+                  // showPopupNotification('🔔 새 배차 오더 도착', (newOrderObj.vehicle || '') + ' · ' + (newOrderObj.address || ''));
                   showToast('🔔 새로운 배차 오더가 도착했습니다!');
                 }
                 if (newPendingUser && currentUser) {
                   playDispatchSound('signupReq');
-                  showPopupNotification('👷 기사 가입 승인 요청', newPendingUser.name + ' (' + newPendingUser.phone + ')님이 가입을 신청했습니다.');
+                  // showPopupNotification('👷 기사 가입 승인 요청', newPendingUser.name + ' (' + newPendingUser.phone + ')님이 가입을 신청했습니다.');
                   showToast('👷 [' + newPendingUser.name + '] 기사 가입 승인 요청이 도착했습니다!');
                 }
               }
@@ -2237,7 +2237,7 @@ const FIREBASE_CONFIG = {
     saveDB();
     renderAll();
     playDispatchSound('accept');
-    showPopupNotification('🚗 배차 수락', (o.vehicle || '') + ' · ' + (currentUser ? currentUser.name : '') + ' 기사가 수락했습니다.');
+    // showPopupNotification('🚗 배차 수락', (o.vehicle || '') + ' · ' + (currentUser ? currentUser.name : '') + ' 기사가 수락했습니다.');
     // 수락 즉시 휴대폰 위치 권한 요청 및 GPS 추적 시작
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -3059,7 +3059,7 @@ const FIREBASE_CONFIG = {
       obj.photos = [];
       db.orders.unshift(obj);
       playDispatchSound('newOrder');
-      showPopupNotification('🔔 새 배차 오더 등록', obj.vehicle + ' · ' + obj.address);
+      // showPopupNotification('🔔 새 배차 오더 등록', obj.vehicle + ' · ' + obj.address);
       showToast('새 오더가 등록되었습니다.');
     }
     saveDB();
@@ -3163,7 +3163,7 @@ const FIREBASE_CONFIG = {
     renderAll();
     updateGpsWatchState();
     playDispatchSound('complete');
-    showPopupNotification('✅ 오더 완료', (o.vehicle || '') + ' · ' + fmtWon(o.amount));
+    // showPopupNotification('✅ 오더 완료', (o.vehicle || '') + ' · ' + fmtWon(o.amount));
     showToast('오더가 완료 처리되었습니다.');
   };
 
@@ -3229,7 +3229,7 @@ const FIREBASE_CONFIG = {
     closeModal('scrapReturnModal');
     renderAll();
     playDispatchSound('scrapReturn');
-    showPopupNotification('🔋 배터리 반납 완료', (o.vehicle || '') + ' 폐배터리 입고 반납이 완료되었습니다.');
+    // showPopupNotification('🔋 배터리 반납 완료', (o.vehicle || '') + ' 폐배터리 입고 반납이 완료되었습니다.');
     showToast('폐배터리 사무실 입고 및 반납 완료 처리되었습니다.');
   };
 
