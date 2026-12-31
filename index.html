@@ -762,8 +762,8 @@
     </div>
 
     <div class="card">
-      <div class="card-title">기사 가입 승인 관리</div>
-      <div class="muted">회원가입 신청한 기사의 승인 및 정산 계좌를 관리합니다.</div>
+      <div class="card-title">기사 가입 승인 및 권한 관리</div>
+      <div class="muted">회원가입 신청한 기사의 승인, 정산 계좌 및 권한을 관리합니다.</div>
     </div>
     <div id="driversApprovalList"></div>
   </section>
@@ -1063,11 +1063,11 @@
   </div>
 </div>
 
-<!-- ==================== 기사 정보 수정 모달 ==================== -->
+<!-- ==================== 기사 정보 및 권한 수정 모달 ==================== -->
 <div id="driverEditModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('driverEditModal')">
   <div class="modal-sheet">
     <div class="modal-head">
-      <h3>기사 가입정보 수정</h3>
+      <h3>기사 가입정보 · 권한 수정</h3>
       <button type="button" class="modal-close" onclick="closeModal('driverEditModal')">✕</button>
     </div>
     <form id="driverEditForm" onsubmit="saveDriverEdit(event)">
@@ -1094,6 +1094,29 @@
         <label class="form-label" for="deBank">정산 계좌</label>
         <input id="deBank" class="form-control" type="text" placeholder="예: 신한 110-123-456789 (예금주: 김철수)">
       </div>
+
+      <div class="form-group" id="dePermsWrap" style="background:#f8fafc; border:1px solid var(--border); border-radius:10px; padding:10px 12px;">
+        <label class="form-label" style="margin-bottom:8px;">기사 권한 설정</label>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:13px; color:#1e293b;">
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:700; color:var(--blue);">
+            <input type="checkbox" id="dePermAdmin"> 관리자 권한
+          </label>
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" id="dePermInv"> 재고수정 권한
+          </label>
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" id="dePermPrice"> 단가수정 권한
+          </label>
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" id="dePermJump"> 점프단가수정 권한
+          </label>
+          <label style="display:flex; align-items:center; gap:6px; cursor:pointer; grid-column:1 / -1;">
+            <input type="checkbox" id="dePermApprove"> 기사승인 권한
+          </label>
+        </div>
+        <div class="muted" style="margin-top:6px;">※ <b>관리자 권한</b>을 켜면 모든 권한(완료 오더 삭제·수정 포함)이 부여됩니다.</div>
+      </div>
+
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px;">
         <button type="button" class="btn btn-outline" onclick="closeModal('driverEditModal')">취소</button>
         <button type="submit" class="btn btn-primary">저장하기</button>
@@ -1146,6 +1169,52 @@ const FIREBASE_CONFIG = {
   var ccCurrentScrapFee = 0;
   var ccCurrentBank = '';
   var orderBatteryItems = [];
+
+  /* ==================== 모달 뒤로가기(popstate) 스택 관리 ==================== */
+  var modalHistoryStack = [];
+
+  function pushModalHistory(modalId) {
+    if (modalHistoryStack[modalHistoryStack.length - 1] !== modalId) {
+      modalHistoryStack.push(modalId);
+      try {
+        history.pushState({ modalOpen: true, modalId: modalId }, '', location.href);
+      } catch (e) {}
+    }
+  }
+
+  function closeModalInternal(id) {
+    var el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+    if (id === 'completeConfirmModal') {
+      try { sessionStorage.removeItem('active_complete_order_id'); } catch (e) {}
+    }
+    if (id === 'cameraModal' && cameraStream) {
+      cameraStream.getTracks().forEach(function(t) { t.stop(); });
+      cameraStream = null;
+    }
+    if (id === 'imgZoomModal') {
+      var img = document.getElementById('imgZoomTarget');
+      if (img) img.src = '';
+    }
+  }
+
+  window.closeModal = function(id) {
+    closeModalInternal(id);
+    var idx = modalHistoryStack.indexOf(id);
+    if (idx !== -1) {
+      modalHistoryStack.splice(idx, 1);
+      if (history.state && history.state.modalOpen) {
+        try { history.back(); } catch (e) {}
+      }
+    }
+  };
+
+  window.addEventListener('popstate', function() {
+    if (modalHistoryStack.length > 0) {
+      var lastId = modalHistoryStack.pop();
+      closeModalInternal(lastId);
+    }
+  });
 
   var firestoreDb = null;
   var firestoreDocRef = null;
@@ -1268,6 +1337,7 @@ const FIREBASE_CONFIG = {
     renderSoundSettingsUI();
     updatePushStatusText();
     document.getElementById('settingsModal').classList.remove('hidden');
+    pushModalHistory('settingsModal');
   };
 
   function updatePushStatusText() {
@@ -1468,7 +1538,6 @@ const FIREBASE_CONFIG = {
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
-  /* ==================== 배터리 다중 항목 유틸 ==================== */
   function getOrderBatteryList(o) {
     if (!o || o.type === '점프 작업') return [];
     if (Array.isArray(o.batteries) && o.batteries.length) {
@@ -1490,7 +1559,6 @@ const FIREBASE_CONFIG = {
     }).join(', ');
   }
 
-  /* ==================== 초기 시드 데이터 ==================== */
   function createDefaultData() {
     var t = todayStr();
     return {
@@ -1795,7 +1863,7 @@ const FIREBASE_CONFIG = {
     var bankStr = '미등록';
     if (bankName || bankNum) bankStr = (bankName ? bankName + ' ' : '') + bankNum + (bankOwner ? ' (예금주: ' + bankOwner + ')' : '');
     if (db.users.some(function(u) { return u.id === id; })) { showToast('이미 존재하는 아이디입니다.'); return; }
-    db.users.push({ id: id, pw: pw, name: name, phone: phone, role: 'driver', status: 'pending', bank: bankStr.trim() || '미등록' });
+    db.users.push({ id: id, pw: pw, name: name, phone: phone, role: 'driver', status: 'pending', bank: bankStr.trim() || '미등록', perms: {} });
     saveDB();
     document.getElementById('signupForm').reset();
     switchAuthTab('login');
@@ -1820,9 +1888,10 @@ const FIREBASE_CONFIG = {
     document.querySelectorAll('.admin-only').forEach(function(el) {
       var tabAttr = el.getAttribute('data-tab');
       if (tabAttr === 'jump') el.classList.toggle('hidden', !hasPerm('editJump'));
+      else if (tabAttr === 'drivers') el.classList.toggle('hidden', !hasPerm('approveDriver'));
       else el.classList.toggle('hidden', !isAdmin());
     });
-    if (!isAdmin() && currentTab === 'drivers') currentTab = 'orders';
+    if (!hasPerm('approveDriver') && currentTab === 'drivers') currentTab = 'orders';
     if (currentTab === 'jump' && !hasPerm('editJump')) currentTab = 'orders';
     switchTab(currentTab);
     renderAll();
@@ -1832,7 +1901,7 @@ const FIREBASE_CONFIG = {
   }
 
   window.switchTab = function(tab) {
-    if (!isAdmin() && tab === 'drivers') tab = 'orders';
+    if (!hasPerm('approveDriver') && tab === 'drivers') tab = 'orders';
     if (tab === 'jump' && !hasPerm('editJump')) tab = 'orders';
     currentTab = tab;
     document.querySelectorAll('.tab-panel').forEach(function(p) { p.classList.add('hidden'); });
@@ -1890,7 +1959,7 @@ const FIREBASE_CONFIG = {
     } catch (e) {}
   }
 
-  /* ==================== 1. 배차현황 (권한 제어 & 수락취소 & 완료 후 메모만 수정) ==================== */
+  /* ==================== 1. 배차현황 (완료 오더 삭제 제한 및 메모만 수정) ==================== */
   window.toggleOrderFilter = function(f) { orderFilter = (orderFilter === f) ? 'all' : f; renderOrders(); };
 
   function canEditWaitOrder(o) {
@@ -2069,6 +2138,7 @@ const FIREBASE_CONFIG = {
     toggleCcScrapPhotoArea();
     toggleCcBankArea();
     document.getElementById('completeConfirmModal').classList.remove('hidden');
+    pushModalHistory('completeConfirmModal');
   };
 
   function calcCcFinalAmount() {
@@ -2142,7 +2212,6 @@ const FIREBASE_CONFIG = {
     }
   };
 
-  /* ==================== 배터리 다중 행 UI & 자동 계산 (누적 버그 수정) ==================== */
   function renderOrderBatteryRows() {
     var box = document.getElementById('ofBatteryRows');
     if (!box) return;
@@ -2324,6 +2393,7 @@ const FIREBASE_CONFIG = {
     document.getElementById('orderModalTitle').textContent = isMemoOnly ? '오더 메모 수정' : (id ? '오더 수정' : '새 오더 등록');
 
     document.getElementById('orderModal').classList.remove('hidden');
+    pushModalHistory('orderModal');
   };
 
   window.saveOrderForm = function(e) {
@@ -2443,6 +2513,7 @@ const FIREBASE_CONFIG = {
       (o.memo ? '<div class="detail-row"><span class="k">메모</span><span class="v">' + esc(o.memo) + '</span></div>' : '') +
       (photosHtml ? '<div style="margin-top:12px;"><div class="form-label">등록 사진</div><div style="display:flex;gap:8px;flex-wrap:wrap;">' + photosHtml + '</div></div>' : '');
     document.getElementById('detailModal').classList.remove('hidden');
+    pushModalHistory('detailModal');
   };
 
   window.openNaviModal = function(id) {
@@ -2455,11 +2526,11 @@ const FIREBASE_CONFIG = {
     document.getElementById('naviKakaoLink').href = 'kakaonavi://navigate?name=' + enc;
     document.getElementById('naviNaverLink').href = 'nmap://search?query=' + enc;
     document.getElementById('naviModal').classList.remove('hidden');
+    pushModalHistory('naviModal');
   };
   window.onNaviAppClick = function(name) { showToast(name + ' 실행을 요청합니다.'); };
   window.copyCurrentNaviAddress = function() { copyText(document.getElementById('naviAddressText').textContent || ''); };
 
-  /* ==================== 오더 완료 & 다중 재고 자동 차감 ==================== */
   function deductStockForSpec(spec, qty) {
     var remaining = Math.max(0, Number(qty) || 0);
     if (!remaining) return;
@@ -2542,6 +2613,7 @@ const FIREBASE_CONFIG = {
     document.getElementById('srOrderSummary').innerHTML = '<strong>' + esc(o.vehicle) + '</strong> · ' + esc(formatOrderSpecText(o));
     document.getElementById('srPhotoPreview').innerHTML = '';
     document.getElementById('scrapReturnModal').classList.remove('hidden');
+    pushModalHistory('scrapReturnModal');
   };
   window.handleScrapReturnFile = function(e) {
     var file = e.target.files && e.target.files[0];
@@ -2573,6 +2645,7 @@ const FIREBASE_CONFIG = {
   window.openCameraModal = function(target) {
     cameraTarget = target;
     document.getElementById('cameraModal').classList.remove('hidden');
+    pushModalHistory('cameraModal');
     startCameraStream();
   };
   window.startCameraStream = function() {
@@ -2612,11 +2685,10 @@ const FIREBASE_CONFIG = {
     showToast('사진이 촬영되어 첨부되었습니다.');
   };
   window.closeCameraModal = function() {
-    if (cameraStream) { cameraStream.getTracks().forEach(function(t) { t.stop(); }); cameraStream = null; }
-    document.getElementById('cameraModal').classList.add('hidden');
+    closeModal('cameraModal');
   };
 
-  /* ==================== 단가표 / 재고 / 캘린더 / 점프 / 기사 ==================== */
+  /* ==================== 단가표 / 재고 / 캘린더 / 점프 / 기사권한 ==================== */
   function renderPrices() {
     syncInvMeta();
     var canEdit = hasPerm('editPrice');
@@ -2868,7 +2940,7 @@ const FIREBASE_CONFIG = {
     if (!box) return;
     var adminIdEl = document.getElementById('adminNewId');
     if (adminIdEl && currentUser && isAdmin() && !adminIdEl.value) adminIdEl.value = currentUser.id || '';
-    var drivers = (db.users || []).filter(function(u) { return u.role === 'driver'; });
+    var drivers = (db.users || []).filter(function(u) { return u.role === 'driver' || (u.id !== (currentUser && currentUser.id) && u.id !== 'admin'); });
     if (!drivers.length) { box.innerHTML = '<div class="card" style="text-align:center; color:#64748b; padding:24px;">가입된 기사가 없습니다.</div>'; return; }
     drivers.sort(function(a, b) {
       if (a.status === 'pending' && b.status !== 'pending') return -1;
@@ -2877,52 +2949,80 @@ const FIREBASE_CONFIG = {
     });
     box.innerHTML = drivers.map(function(d) {
       var isApproved = d.status === 'approved';
+      var p = d.perms || {};
+      var permBadges = [];
+      if (d.role === 'admin') permBadges.push('<span class="badge b-go">관리자</span>');
+      if (p.editInv) permBadges.push('<span class="badge b-type">재고수정</span>');
+      if (p.editPrice) permBadges.push('<span class="badge b-type">단가수정</span>');
+      if (p.editJump) permBadges.push('<span class="badge b-type">점프단가</span>');
+      if (p.approveDriver) permBadges.push('<span class="badge b-scrap">기사승인</span>');
+
       return '<div class="card" style="padding:12px; margin-bottom:10px;' + (!isApproved ? ' border:1.5px solid #f59e0b; background:#fffbeb;' : '') + '">' +
         '<div class="row-between" style="margin-bottom:6px;"><div><strong style="font-size:15px; color:var(--navy);">' + esc(d.name) + '</strong> <span class="badge ' + (isApproved ? 'b-done' : 'b-pending') + '">' + (isApproved ? '승인됨' : '승인 대기') + '</span></div><span class="muted">ID: <b>' + esc(d.id) + '</b></span></div>' +
         '<div style="font-size:12.5px; color:#334155; margin-bottom:4px;">📞 ' + esc(d.phone) + '</div>' +
-        '<div style="font-size:12px; color:#475569; margin-bottom:10px;">💳 정산 계좌: ' + esc(d.bank || '미등록') + '</div>' +
+        '<div style="font-size:12px; color:#475569; margin-bottom:6px;">💳 정산 계좌: ' + esc(d.bank || '미등록') + '</div>' +
+        (permBadges.length ? '<div style="display:flex; gap:4px; flex-wrap:wrap; margin-bottom:10px;">' + permBadges.join('') + '</div>' : '<div class="muted" style="margin-bottom:10px;">부여된 추가 권한 없음</div>') +
         '<div style="display:flex; gap:6px;">' +
           '<button type="button" class="btn ' + (isApproved ? 'btn-amber' : 'btn-emerald') + ' btn-sm" style="flex:1;" onclick="toggleDriverApproval(\'' + esc(d.id) + '\')">' + (isApproved ? '승인 취소' : '✅ 가입 승인') + '</button>' +
-          '<button type="button" class="btn btn-outline btn-sm" onclick="openDriverEditModal(\'' + esc(d.id) + '\')">수정</button>' +
-          '<button type="button" class="btn btn-red btn-sm" onclick="deleteDriver(\'' + esc(d.id) + '\')">삭제</button>' +
+          (isAdmin() ? '<button type="button" class="btn btn-outline btn-sm" onclick="openDriverEditModal(\'' + esc(d.id) + '\')">수정/권한</button>' : '') +
+          (isAdmin() ? '<button type="button" class="btn btn-red btn-sm" onclick="deleteDriver(\'' + esc(d.id) + '\')">삭제</button>' : '') +
         '</div></div>';
     }).join('');
   }
   window.toggleDriverApproval = function(id) {
+    if (!hasPerm('approveDriver')) return;
     var u = getUserById(id); if (!u) return;
     u.status = (u.status === 'approved') ? 'pending' : 'approved';
     saveDB(); renderDrivers(); showToast(u.name + ' 기사 상태가 ' + (u.status === 'approved' ? '승인됨' : '승인 대기') + '으로 변경되었습니다.');
   };
   window.openDriverEditModal = function(id) {
     if (!isAdmin()) return;
-    var u = getUserById(id); if (!u || u.role !== 'driver') return;
+    var u = getUserById(id); if (!u) return;
     document.getElementById('deOrigId').value = u.id;
     document.getElementById('deName').value = u.name || '';
     document.getElementById('dePhone').value = u.phone || '';
     document.getElementById('deId').value = u.id || '';
     document.getElementById('dePw').value = u.pw || '';
     document.getElementById('deBank').value = u.bank || '';
+
+    var p = u.perms || {};
+    document.getElementById('dePermAdmin').checked = (u.role === 'admin');
+    document.getElementById('dePermInv').checked = !!p.editInv;
+    document.getElementById('dePermPrice').checked = !!p.editPrice;
+    document.getElementById('dePermJump').checked = !!p.editJump;
+    document.getElementById('dePermApprove').checked = !!p.approveDriver;
+
     document.getElementById('driverEditModal').classList.remove('hidden');
+    pushModalHistory('driverEditModal');
   };
   window.saveDriverEdit = function(e) {
     e.preventDefault(); if (!isAdmin()) return;
     var origId = document.getElementById('deOrigId').value;
-    var u = getUserById(origId); if (!u || u.role !== 'driver') return;
+    var u = getUserById(origId); if (!u) return;
     var newName = document.getElementById('deName').value.trim(), newPhone = document.getElementById('dePhone').value.trim(),
         newId = document.getElementById('deId').value.trim(), newPw = document.getElementById('dePw').value.trim(),
         newBank = document.getElementById('deBank').value.trim() || '미등록';
     if (!newName || !newPhone || !newId || !newPw) { showToast('필수 항목을 모두 입력해 주세요.'); return; }
     if (db.users.some(function(x) { return x !== u && x.id === newId; })) { showToast('이미 사용 중인 아이디입니다.'); return; }
+
     u.name = newName; u.phone = newPhone; u.id = newId; u.pw = newPw; u.bank = newBank;
+    u.role = document.getElementById('dePermAdmin').checked ? 'admin' : 'driver';
+    u.perms = {
+      editInv: document.getElementById('dePermInv').checked,
+      editPrice: document.getElementById('dePermPrice').checked,
+      editJump: document.getElementById('dePermJump').checked,
+      approveDriver: document.getElementById('dePermApprove').checked
+    };
+
     if (origId !== newId) {
       db.orders.forEach(function(o) { if (o.driverId === origId) o.driverId = newId; });
       if (calSelectedDriverId === origId) calSelectedDriverId = newId;
     }
-    saveDB(); closeModal('driverEditModal'); renderAll(); showToast('[' + newName + '] 기사 정보가 수정되었습니다.');
+    saveDB(); closeModal('driverEditModal'); renderAll(); showToast('[' + newName + '] 기사 정보 및 권한이 저장되었습니다.');
   };
   window.deleteDriver = function(id) {
     if (!isAdmin()) return;
-    var u = getUserById(id); if (!u || u.role !== 'driver') return;
+    var u = getUserById(id); if (!u) return;
     db.users = db.users.filter(function(x) { return x.id !== id; });
     if (calSelectedDriverId === id) calSelectedDriverId = '';
     saveDB(); renderAll(); showToast('[' + u.name + '] 기사 계정이 삭제되었습니다.');
@@ -2942,10 +3042,6 @@ const FIREBASE_CONFIG = {
     showToast('관리자 아이디/비밀번호가 변경되었습니다.');
   };
 
-  window.closeModal = function(id) {
-    var el = document.getElementById(id); if (el) el.classList.add('hidden');
-    if (id === 'completeConfirmModal') { try { sessionStorage.removeItem('active_complete_order_id'); } catch (e) {} }
-  };
   function copyText(txt) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(txt).then(function() { showToast('클립보드에 복사되었습니다.'); }).catch(function() { fallbackCopy(txt); });
@@ -3025,6 +3121,7 @@ const FIREBASE_CONFIG = {
     inp.type = inputType || 'text'; inp.value = defaultVal || ''; inp.placeholder = placeholder || '';
     invModalCallback = cb || null;
     document.getElementById('invInputModal').classList.remove('hidden');
+    pushModalHistory('invInputModal');
     setTimeout(function() { inp.focus(); inp.select(); }, 80);
   };
   window.submitInvInputModal = function(e) {
@@ -3041,17 +3138,18 @@ const FIREBASE_CONFIG = {
     if (!modal || !img) return;
     img.src = src || ''; if (caption) caption.textContent = cap || '';
     modal.classList.remove('hidden');
+    pushModalHistory('imgZoomModal');
   };
   window.closeImgZoom = function() {
-    var modal = document.getElementById('imgZoomModal'), img = document.getElementById('imgZoomTarget');
-    if (modal) modal.classList.add('hidden'); if (img) img.src = '';
+    closeModal('imgZoomModal');
   };
 
   function renderAll() {
     if (!currentUser) return;
     renderOrders(); renderInventory(); renderPrices(); renderCalendar();
     if (hasPerm('editJump')) renderJump();
-    if (isAdmin()) { renderScrapFeeItems(); renderDrivers(); }
+    if (hasPerm('approveDriver')) renderDrivers();
+    if (isAdmin()) renderScrapFeeItems();
   }
 
   document.addEventListener('DOMContentLoaded', function() {
