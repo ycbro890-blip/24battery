@@ -946,7 +946,7 @@
       <div id="ccCardArea" class="bank-box hidden" style="margin-top:-4px; margin-bottom:12px; background:#fef3c7; border-color:#fcd34d;">
         <div class="bank-txt" style="color:#92400e;">💳 카드 결제 (+10% 부가세 자동 반영)</div>
         <div class="bank-btns">
-          <a id="ccCardAppLink" href="#" class="btn btn-amber btn-sm" style="grid-column:1 / -1;" onclick="openCardApp(event)">💳 카드 결제 앱 실행하기</a>
+          <a id="ccCardAppLink" href="#" class="btn btn-amber btn-sm" style="grid-column:1 / -1;" onclick="openCardApp(event)">💳 카드 결제 앱 실행하기 (비즈원Pay)</a>
         </div>
       </div>
 
@@ -1139,9 +1139,6 @@
 <script>
 // ================================================================
 // [Firebase 실시간 DB 설정]
-// 아래 항목에 Firebase 콘솔(프로젝트 설정 > 일반 > 내 앱)의 값을 입력하면
-// 모든 기사님·관리자 스마트폰 간 회원가입/승인/배차/재고/단가가 실시간 공유됩니다.
-// apiKey가 비어 있으면 자동으로 기기 내 로컬 모드(localStorage)로 동작합니다.
 // ================================================================
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyCUyvGyiFoC7M4Cmo2T98A91Z6wPaGUTGQ",
@@ -1227,31 +1224,14 @@ const FIREBASE_CONFIG = {
     } catch (e) {}
   }
 
-  // 단일 HTML 파일용 동적 Service Worker 등록 (상단바 시스템 알림용)
+  // firebase-messaging-sw.js 단일 서비스 워커만 등록 (중복 등록 방지)
   function initNotificationServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
-    try {
-      var swCode = [
-        "self.addEventListener('install', function() { self.skipWaiting(); });",
-        "self.addEventListener('activate', function(e) { e.waitUntil(self.clients.claim()); });",
-        "self.addEventListener('notificationclick', function(event) {",
-        "  event.notification.close();",
-        "  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(list) {",
-        "    for (var i = 0; i < list.length; i++) {",
-        "      var c = list[i];",
-        "      if ('focus' in c) return c.focus();",
-        "    }",
-        "    if (self.clients.openWindow) return self.clients.openWindow('./');",
-        "  }));",
-        "});"
-      ].join('\n');
-      var blob = new Blob([swCode], { type: 'application/javascript' });
-      var swUrl = URL.createObjectURL(blob);
-      navigator.serviceWorker.register(swUrl).then(function(reg) {
-        swRegistration = reg;
-      }).catch(function() {});
-    } catch (e) {}
+    navigator.serviceWorker.register('./firebase-messaging-sw.js').then(function(reg) {
+      swRegistration = reg;
+    }).catch(function() {});
   }
+
   var SOUND_EVENTS = [
     { key: 'newOrder', label: '🔔 새 배차 오더 등록', defaultType: 'chime' },
     { key: 'signupReq', label: '👷 기사 가입 승인 요청 (관리자)', defaultType: 'doubleDing' },
@@ -1335,7 +1315,6 @@ const FIREBASE_CONFIG = {
     try { localStorage.setItem(POPUP_NOTIFY_KEY, 'true'); } catch (e) {}
     if (!('Notification' in window)) {
       updatePushStatusText();
-      showPopupNotification('빳데리쟁이 알림 허용', '앱 내 상단 팝업 알림이 활성화되었습니다.');
       showToast('앱 내 상단 팝업 알림이 활성화되었습니다.');
       return;
     }
@@ -1343,7 +1322,6 @@ const FIREBASE_CONFIG = {
       updatePushStatusText();
       if (perm === 'granted') {
         initFcmPushToken();
-        showPopupNotification('빳데리쟁이 알림 설정 완료', '이제 배차 및 가입 요청 시 팝업 알림이 표시됩니다.');
         showToast('팝업 알림이 활성화되었습니다.');
       } else {
         showToast('시스템 알림 권한은 거부되었으나 앱 내 팝업은 유지됩니다.');
@@ -1362,7 +1340,6 @@ const FIREBASE_CONFIG = {
 
   function showPopupNotification(title, body) {
     if (!popupNotifyEnabled) return;
-    // 2. 브라우저 시스템 팝업 알림 (상단바 확인 + 진동 + 알림음)
     try {
       if ('Notification' in window && Notification.permission === 'granted') {
         var iconUrl = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%232563eb'/%3E%3Cpath d='M108 32L52 108h40l-8 52 56-76h-40l8-52z' fill='%23facc15' stroke='%23ffffff' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E";
@@ -1520,9 +1497,7 @@ const FIREBASE_CONFIG = {
     playToneSequence(seqs[st.type] || seqs.chime);
   }
 
-  function pad2(n) {
-    return n < 10 ? '0' + n : '' + n;
-  }
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
   function todayStr() {
     var d = new Date();
     return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
@@ -1760,7 +1735,7 @@ const FIREBASE_CONFIG = {
                 }
                 if (newPendingUser && currentUser) {
                   playDispatchSound('signupReq');
-                  showPopupNotification('👷 기사 가입 승인 요청', newPendingUser.name + ' (' + newPendingUser.phone + ')님이 가입을 신청했습니다.');
+                  // showPopupNotification('👷 기사 가입 승인 요청', newPendingUser.name + ' (' + newPendingUser.phone + ')님이 가입을 신청했습니다.');
                   showToast('👷 [' + newPendingUser.name + '] 기사 가입 승인 요청이 도착했습니다!');
                 }
               }
@@ -1769,7 +1744,6 @@ const FIREBASE_CONFIG = {
             isRemoteReady = true;
           }
         } else {
-          // 최초 연결 시 현재 로컬 데이터를 공용 문서에 업로드
           isRemoteReady = true;
           rememberKnownOrders();
           pushDBToFirestore();
@@ -1858,7 +1832,6 @@ const FIREBASE_CONFIG = {
     return !!(currentUser.perms && currentUser.perms[permKey]);
   }
   function calcOrderMargin(o) {
-    // 카드 결제 시 10%가 포함된 amount가 아닌 원금(판매가) 기준으로 마진 계산
     var baseAmt = (o.payment === '카드' && o.baseAmount != null)
       ? (Number(o.baseAmount) || 0)
       : (Number(o.amount) || 0);
@@ -1904,29 +1877,13 @@ const FIREBASE_CONFIG = {
     var bank = (document.getElementById('suBankName') || {}).value || '';
     var nums = el.value.replace(/[^0-9]/g, '').slice(0, 14);
     var patterns = {
-      'KB국민': [6, 2, 6],
-      '신한': [3, 3, 6],
-      '우리': [4, 3, 6],
-      '하나': [3, 6, 5],
-      'NH농협': [3, 4, 4, 2],
-      '지역농협': [3, 4, 4, 2],
-      '축협농협': [3, 4, 4, 2],
-      'IBK기업': [3, 6, 2, 3],
-      '카카오뱅크': [4, 2, 7],
-      '토스뱅크': [4, 4, 4],
-      '케이뱅크': [3, 3, 6],
-      'SC제일': [3, 2, 6],
-      '한국씨티': [3, 6, 3],
-      'iM뱅크(대구)': [3, 2, 6],
-      'BNK부산': [3, 4, 4, 2],
-      'BNK경남': [3, 4, 4, 2],
-      '광주': [3, 3, 6],
-      '전북': [3, 2, 7],
-      '제주': [2, 2, 6],
-      'SuHyup수협': [4, 4, 4],
-      '신협': [3, 3, 6],
-      '새마을금고': [4, 4, 4, 1],
-      '우체국': [6, 2, 6]
+      'KB국민': [6, 2, 6], '신한': [3, 3, 6], '우리': [4, 3, 6], '하나': [3, 6, 5],
+      'NH농협': [3, 4, 4, 2], '지역농협': [3, 4, 4, 2], '축협농협': [3, 4, 4, 2],
+      'IBK기업': [3, 6, 2, 3], '카카오뱅크': [4, 2, 7], '토스뱅크': [4, 4, 4],
+      '케이뱅크': [3, 3, 6], 'SC제일': [3, 2, 6], '한국씨티': [3, 6, 3],
+      'iM뱅크(대구)': [3, 2, 6], 'BNK부산': [3, 4, 4, 2], 'BNK경남': [3, 4, 4, 2],
+      '광주': [3, 3, 6], '전북': [3, 2, 7], '제주': [2, 2, 6],
+      'SuHyup수협': [4, 4, 4], '신협': [3, 3, 6], '새마을금고': [4, 4, 4, 1], '우체국': [6, 2, 6]
     };
     var pat = patterns[bank] || [3, 3, 6];
     var parts = [];
@@ -1936,9 +1893,7 @@ const FIREBASE_CONFIG = {
       parts.push(nums.slice(idx, idx + pat[i]));
       idx += pat[i];
     }
-    if (idx < nums.length) {
-      parts.push(nums.slice(idx));
-    }
+    if (idx < nums.length) parts.push(nums.slice(idx));
     el.value = parts.join('-');
   };
 
@@ -2025,12 +1980,8 @@ const FIREBASE_CONFIG = {
       }
     });
 
-    if (!isAdmin() && currentTab === 'drivers') {
-      currentTab = 'orders';
-    }
-    if (currentTab === 'jump' && !hasPerm('editJump')) {
-      currentTab = 'orders';
-    }
+    if (!isAdmin() && currentTab === 'drivers') currentTab = 'orders';
+    if (currentTab === 'jump' && !hasPerm('editJump')) currentTab = 'orders';
     switchTab(currentTab);
     renderAll();
     updateGpsWatchState();
@@ -2039,12 +1990,8 @@ const FIREBASE_CONFIG = {
 
   /* ==================== 탭 전환 ==================== */
   window.switchTab = function(tab) {
-    if (!isAdmin() && tab === 'drivers') {
-      tab = 'orders';
-    }
-    if (tab === 'jump' && !hasPerm('editJump')) {
-      tab = 'orders';
-    }
+    if (!isAdmin() && tab === 'drivers') tab = 'orders';
+    if (tab === 'jump' && !hasPerm('editJump')) tab = 'orders';
     currentTab = tab;
     document.querySelectorAll('.tab-panel').forEach(function(p) {
       p.classList.add('hidden');
@@ -2241,7 +2188,7 @@ const FIREBASE_CONFIG = {
     saveDB();
     renderAll();
     playDispatchSound('accept');
-    showPopupNotification('🚗 배차 수락', (o.vehicle || '') + ' · ' + (currentUser ? currentUser.name : '') + ' 기사가 수락했습니다.');
+    // showPopupNotification('🚗 배차 수락', (o.vehicle || '') + ' · ' + (currentUser ? currentUser.name : '') + ' 기사가 수락했습니다.');
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         function() { updateGpsWatchState(); },
@@ -2320,16 +2267,17 @@ const FIREBASE_CONFIG = {
     if (area) area.classList.toggle('hidden', !isBank);
     if (cardArea) cardArea.classList.toggle('hidden', !isCard);
     document.getElementById('ccAmount').value = calcCcFinalAmount();
-    if (isBank) {
-      updateCcSmsLink();
-    }
+    if (isBank) updateCcSmsLink();
   };
 
   window.openCardApp = function(e) {
     if (e) e.preventDefault();
     var finalAmt = Number(document.getElementById('ccAmount').value) || 0;
     copyText(String(finalAmt));
-    showToast('결제 금액(' + fmtWon(finalAmt) + ')이 복사되었습니다. 카드 결제 앱을 실행해 주세요.');
+    showToast('결제 금액(' + fmtWon(finalAmt) + ') 복사됨 · 비즈원Pay 실행 중...');
+    setTimeout(function() {
+      window.location.href = 'intent://launch#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.ksnet.bizonepay;end';
+    }, 300);
   };
 
   window.updateCcSmsLink = function() {
@@ -2433,9 +2381,7 @@ const FIREBASE_CONFIG = {
     var badge = document.getElementById('marginBadge-' + spec);
     if (badge) badge.textContent = '마진 ' + fmtWon(margin);
     clearTimeout(priceSaveTimer);
-    priceSaveTimer = setTimeout(function() {
-      saveDB();
-    }, 600);
+    priceSaveTimer = setTimeout(function() { saveDB(); }, 600);
   };
 
   window.addPriceSpec = function() {
@@ -2469,13 +2415,9 @@ const FIREBASE_CONFIG = {
     }
     syncInvMeta();
     db.specs = db.specs.filter(function(s) { return s !== spec; });
-    if (db.prices && db.prices[spec]) {
-      delete db.prices[spec];
-    }
+    if (db.prices && db.prices[spec]) delete db.prices[spec];
     db.brands.forEach(function(b) {
-      if (db.inventory[b] && typeof db.inventory[b][spec] !== 'undefined') {
-        delete db.inventory[b][spec];
-      }
+      if (db.inventory[b] && typeof db.inventory[b][spec] !== 'undefined') delete db.inventory[b][spec];
     });
     if (highlightedPriceSpec === spec) highlightedPriceSpec = '';
     if (selectedInvSpec === spec) selectedInvSpec = '';
@@ -2518,9 +2460,7 @@ const FIREBASE_CONFIG = {
 
     var dows = ['일', '월', '화', '수', '목', '금', '토'];
     var gridHtml = dows.map(function(d) { return '<div class="cal-dow">' + d + '</div>'; }).join('');
-    for (var i = 0; i < firstDay; i++) {
-      gridHtml += '<div class="cal-day empty"></div>';
-    }
+    for (var i = 0; i < firstDay; i++) gridHtml += '<div class="cal-day empty"></div>';
     for (var day = 1; day <= lastDate; day++) {
       var ds = calYear + '-' + pad2(calMonth + 1) + '-' + pad2(day);
       var cnt = db.orders.filter(function(o) {
@@ -2662,11 +2602,8 @@ const FIREBASE_CONFIG = {
 
   window.updateJumpItemField = function(idx, field, val) {
     if (!hasPerm('editJump') || !db.jumpItems[idx]) return;
-    if (field === 'price') {
-      db.jumpItems[idx].price = Number(val) || 0;
-    } else {
-      db.jumpItems[idx].label = val;
-    }
+    if (field === 'price') db.jumpItems[idx].price = Number(val) || 0;
+    else db.jumpItems[idx].label = val;
   };
 
   window.addJumpItem = function() {
@@ -2730,11 +2667,8 @@ const FIREBASE_CONFIG = {
 
   window.updateScrapFeeItemField = function(idx, field, val) {
     if (!isAdmin() || !db.scrapFeeItems[idx]) return;
-    if (field === 'price') {
-      db.scrapFeeItems[idx].price = Number(val) || 0;
-    } else {
-      db.scrapFeeItems[idx].label = val;
-    }
+    if (field === 'price') db.scrapFeeItems[idx].price = Number(val) || 0;
+    else db.scrapFeeItems[idx].label = val;
   };
 
   window.addScrapFeeItem = function() {
@@ -2876,9 +2810,7 @@ const FIREBASE_CONFIG = {
     var u = getUserById(id);
     if (!u || u.role !== 'driver') return;
     db.users = db.users.filter(function(x) { return x.id !== id; });
-    if (calSelectedDriverId === id) {
-      calSelectedDriverId = '';
-    }
+    if (calSelectedDriverId === id) calSelectedDriverId = '';
     saveDB();
     renderAll();
     showToast('[' + u.name + '] 기사 계정(' + u.id + ')이 삭제되었습니다. 이제 해당 아이디로 로그인할 수 없습니다.');
@@ -2915,7 +2847,7 @@ const FIREBASE_CONFIG = {
     showToast('관리자 아이디/비밀번호가 변경되었습니다.');
   };
 
-  /* ==================== 누락 핵심 함수 복구 ==================== */
+  /* ==================== 핵심 유틸 / 모달 ==================== */
   window.closeModal = function(id) {
     var el = document.getElementById(id);
     if (el) el.classList.add('hidden');
@@ -3164,7 +3096,7 @@ const FIREBASE_CONFIG = {
     renderAll();
     updateGpsWatchState();
     playDispatchSound('complete');
-    showPopupNotification('✅ 오더 완료', (o.vehicle || '') + ' · ' + fmtWon(o.amount));
+    // showPopupNotification('✅ 오더 완료', (o.vehicle || '') + ' · ' + fmtWon(o.amount));
     showToast('오더가 완료 처리되었습니다.');
   };
 
@@ -3230,7 +3162,7 @@ const FIREBASE_CONFIG = {
     closeModal('scrapReturnModal');
     renderAll();
     playDispatchSound('scrapReturn');
-    showPopupNotification('🔋 배터리 반납 완료', (o.vehicle || '') + ' 폐배터리 입고 반납이 완료되었습니다.');
+    // showPopupNotification('🔋 배터리 반납 완료', (o.vehicle || '') + ' 폐배터리 입고 반납이 완료되었습니다.');
     showToast('폐배터리 사무실 입고 및 반납 완료 처리되었습니다.');
   };
 
@@ -3389,9 +3321,7 @@ const FIREBASE_CONFIG = {
     if (!isAdmin()) return;
     syncInvMeta();
     db.brands = db.brands.filter(function(b) { return b !== brand; });
-    if (db.inventory && db.inventory[brand]) {
-      delete db.inventory[brand];
-    }
+    if (db.inventory && db.inventory[brand]) delete db.inventory[brand];
     syncInvMeta();
     saveDB();
     renderAll();
@@ -3446,9 +3376,7 @@ const FIREBASE_CONFIG = {
     renderInventory();
     renderPrices();
     renderCalendar();
-    if (hasPerm('editJump')) {
-      renderJump();
-    }
+    if (hasPerm('editJump')) renderJump();
     if (isAdmin()) {
       renderScrapFeeItems();
       renderDrivers();
