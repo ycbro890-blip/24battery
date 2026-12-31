@@ -141,6 +141,7 @@
     transition: border-color 0.15s;
   }
   .form-control:focus { border-color: var(--blue); }
+  .form-control:disabled { background: #f1f5f9; color: #64748b; }
   .checkbox-row {
     display: flex; align-items: center; gap: 7px;
     font-size: 13px; color: #334155; margin: 10px 0 14px; cursor: pointer;
@@ -791,7 +792,7 @@
   </nav>
 </div>
 
-<!-- ==================== 오더 등록/수정 모달 (지역 선택 + 상세주소 + 배터리 다중 추가) ==================== -->
+<!-- ==================== 오더 등록/수정 모달 ==================== -->
 <div id="orderModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('orderModal')">
   <div class="modal-sheet">
     <div class="modal-head">
@@ -1889,7 +1890,7 @@ const FIREBASE_CONFIG = {
     } catch (e) {}
   }
 
-  /* ==================== 1. 배차현황 (권한 제어 & 수락취소 반영) ==================== */
+  /* ==================== 1. 배차현황 (권한 제어 & 수락취소 & 완료 후 메모만 수정) ==================== */
   window.toggleOrderFilter = function(f) { orderFilter = (orderFilter === f) ? 'all' : f; renderOrders(); };
 
   function canEditWaitOrder(o) {
@@ -1981,7 +1982,9 @@ const FIREBASE_CONFIG = {
         else btns += '<button type="button" class="act-scrap" disabled style="opacity:0.45; cursor:not-allowed;">배터리반납</button>';
         if (canDoneManage) {
           btns += '<button type="button" class="act-edit" onclick="openOrderModal(\'' + o.id + '\')">수정</button>';
-          btns += '<button type="button" class="act-del" onclick="deleteOrder(\'' + o.id + '\')">삭제</button>';
+          if (isAdmin()) {
+            btns += '<button type="button" class="act-del" onclick="deleteOrder(\'' + o.id + '\')">삭제</button>';
+          }
         }
       }
 
@@ -2258,7 +2261,6 @@ const FIREBASE_CONFIG = {
       }
     }
     document.getElementById('editOrderId').value = id || '';
-    document.getElementById('orderModalTitle').textContent = id ? '오더 수정' : '새 오더 등록';
     if (id) {
       var o2 = db.orders.find(function(x) { return x.id === id; });
       document.getElementById('ofType').value = o2.type || '배터리 교체';
@@ -2305,6 +2307,22 @@ const FIREBASE_CONFIG = {
       var existing = db.orders.find(function(x) { return x.id === id; });
       if (existing) document.getElementById('ofAmount').value = (existing.baseAmount != null) ? (Number(existing.baseAmount) || 0) : (Number(existing.amount) || 0);
     }
+
+    // 완료된 오더 + 일반 기사 -> 메모 외 모든 입력칸 잠금
+    var isMemoOnly = false;
+    if (id) {
+      var chk = db.orders.find(function(x) { return x.id === id; });
+      if (chk && chk.status === 'done' && !isAdmin()) isMemoOnly = true;
+    }
+    ['ofType', 'ofVehicle', 'ofJumpKind', 'ofPhone', 'ofRegion', 'ofAddress', 'ofAmount', 'ofPay'].forEach(function(fid) {
+      var el = document.getElementById(fid);
+      if (el) el.disabled = isMemoOnly;
+    });
+    document.querySelectorAll('#ofBatteryRows select, #ofBatteryRows button, #batteryFieldsWrap button').forEach(function(el) {
+      el.disabled = isMemoOnly;
+    });
+    document.getElementById('orderModalTitle').textContent = isMemoOnly ? '오더 메모 수정' : (id ? '오더 수정' : '새 오더 등록');
+
     document.getElementById('orderModal').classList.remove('hidden');
   };
 
@@ -2343,8 +2361,15 @@ const FIREBASE_CONFIG = {
     };
     if (id) {
       var target = db.orders.find(function(x) { return x.id === id; });
-      if (target) Object.assign(target, obj);
-      showToast('오더가 수정되었습니다.');
+      if (target) {
+        if (target.status === 'done' && !isAdmin()) {
+          target.memo = document.getElementById('ofMemo').value.trim();
+          showToast('메모가 수정되었습니다.');
+        } else {
+          Object.assign(target, obj);
+          showToast('오더가 수정되었습니다.');
+        }
+      }
     } else {
       obj.id = 'ORD-' + Date.now().toString().slice(-4);
       obj.status = 'wait';
@@ -2370,6 +2395,10 @@ const FIREBASE_CONFIG = {
   window.deleteOrder = function(id) {
     var o = db.orders.find(function(x) { return x.id === id; });
     if (!o) return;
+    if (o.status === 'done' && !isAdmin()) {
+      showToast('완료된 오더는 관리자만 삭제할 수 있습니다.');
+      return;
+    }
     if (o.status === 'wait' && !canEditWaitOrder(o)) {
       showToast('오더를 등록한 기사 또는 관리자만 삭제할 수 있습니다.');
       return;
