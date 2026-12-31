@@ -22,7 +22,7 @@ messaging.onBackgroundMessage((payload) => {
     body: body,
     icon: iconUrl,
     badge: iconUrl,
-    tag: 'bbatteryman-' + Date.now(), // 고유 태그: 이전 알림을 덮어쓰지 않고 계속 쌓이게 함
+    tag: 'bbatteryman-alert', // 고유 태그: 이전 알림을 덮어쓰지 않고 계속 쌓이게 함
     renotify: true,
     requireInteraction: true,         // 기사님이 직접 눌러 확인하기 전까지 상단바에 계속 남김
     vibrate: [200, 100, 200]
