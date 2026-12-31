@@ -14,18 +14,18 @@ const messaging = firebase.messaging();
 
 // 앱이 꺼져 있거나 화면이 꺼진 상태에서 푸시가 올 때 실행
 messaging.onBackgroundMessage((payload) => {
-  // notification 필드가 포함된 메시지는 FCM이 자동으로 1개 띄우므로 중복 호출 방지
+  // notification 필드가 오면 FCM이 자동 표시하므로 중복 방지
   if (payload.notification) return;
 
   const title = payload.data?.title || '빳데리쟁이 알림';
   const body = payload.data?.body || '';
-  const iconUrl = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%232563eb'/%3E%3Cpath d='M108 32L52 108h40l-8 52 56-76h-40l8-52z' fill='%23facc15' stroke='%23ffffff' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E";
+  const iconUrl = './icon-192.png'; // 실제 PNG 파일 경로로 변경
 
   return self.registration.showNotification(title, {
     body: body,
     icon: iconUrl,
     badge: iconUrl,
-    tag: 'bbatteryman-alert', // 같은 태그는 덮어써서 상단바에 1개만 유지
+    tag: 'bbatteryman-alert',
     renotify: true,
     requireInteraction: true,
     vibrate: [200, 100, 200]
