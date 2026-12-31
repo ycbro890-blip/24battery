@@ -2270,22 +2270,14 @@ const FIREBASE_CONFIG = {
     if (isBank) updateCcSmsLink();
   };
 
-    window.openCardApp = function(e) {
+      window.openCardApp = function(e) {
     if (e) e.preventDefault();
     var finalAmt = Number(document.getElementById('ccAmount').value) || 0;
     copyText(String(finalAmt));
     showToast('결제 금액(' + fmtWon(finalAmt) + ') 복사됨 · 비즈원Pay 실행 중...');
     window.location.href = 'intent://launch#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.bizonepay.kovan;end';
   };
- {
-    if (e) e.preventDefault();
-    var finalAmt = Number(document.getElementById('ccAmount').value) || 0;
-    copyText(String(finalAmt));
-    showToast('결제 금액(' + fmtWon(finalAmt) + ') 복사됨 · 비즈원Pay 실행 중...');
-    setTimeout(function() {
-      window.location.href = 'intent://launch#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.ksnet.bizonepay;end';
-    }, 300);
-  };
+
 
   window.updateCcSmsLink = function() {
     var id = document.getElementById('ccOrderId').value;
