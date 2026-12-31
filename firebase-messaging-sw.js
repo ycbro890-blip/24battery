@@ -25,8 +25,8 @@ messaging.onBackgroundMessage((payload) => {
 
   self.registration.showNotification(title, {
     body: body,
-    icon: './icon-192.png',
-    badge: './icon-192.png',
+    icon: './icon-192.png',     // 알림창 내 컬러 아이콘
+    badge: './badge-96.png',    // 상단 상태바용 투명 배경 흰색 아이콘
     tag: uniqueTag,
     renotify: true,
     requireInteraction: false,
