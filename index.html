@@ -1145,7 +1145,7 @@ const FIREBASE_CONFIG = {
   appId: "1:369339535570:web:30690078cf06936d941d0b"
 };
 
-const KAKAO_REST_API_KEY = "여기에_카카오_REST_API_키를_입력하세요";
+const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
 
 (function() {
   var STORAGE_KEY = 'battery_jaengi_db_v1';
@@ -2215,7 +2215,8 @@ const KAKAO_REST_API_KEY = "여기에_카카오_REST_API_키를_입력하세요"
     var finalAmt = Number(document.getElementById('ccAmount').value) || 0;
     copyText(String(finalAmt));
     showToast('결제 금액(' + fmtWon(finalAmt) + ') 복사됨 · 비즈원Pay 실행 중...');
-    window.location.href = 'intent://launch#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.bizonepay.kovan;end';
+    // 플레이스토어 이동(fallback)을 방지하고 앱만 직접 실행 시도
+    window.location.href = 'intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.bizonepay.kovan;S.browser_fallback_url=about:blank;end';
   };
 
   window.updateCcSmsLink = function() {
