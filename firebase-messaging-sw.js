@@ -18,7 +18,7 @@ messaging.onBackgroundMessage((payload) => {
   const body = payload.notification?.body || payload.data?.body || '';
   const iconUrl = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%232563eb'/%3E%3Cpath d='M108 32L52 108h40l-8 52 56-76h-40l8-52z' fill='%23facc15' stroke='%23ffffff' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E";
 
-  self.registration.showNotification(title, {
+  return self.registration.showNotification(title, {
     body: body,
     icon: iconUrl,
     badge: iconUrl,
