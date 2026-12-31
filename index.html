@@ -2991,7 +2991,7 @@ const FIREBASE_CONFIG = {
       obj.photos = [];
       db.orders.unshift(obj);
       playDispatchSound('newOrder');
-       showPopupNotification('🔔 새 배차 오더 등록', obj.vehicle + ' · ' + obj.address);
+      // showPopupNotification('🔔 새 배차 오더 등록', obj.vehicle + ' · ' + obj.address);
       showToast('새 오더가 등록되었습니다.');
     }
     saveDB();
