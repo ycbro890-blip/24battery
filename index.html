@@ -1072,7 +1072,7 @@
       <div class="row-between" style="flex-wrap:wrap; gap:8px;">
         <div>
           <div style="font-size:13px; font-weight:800; color:#1e3a8a;">📲 백그라운드 팝업 알림 (카톡 스타일)</div>
-          <div class="muted" id="pushStatusText" style="color:#334155;">기본으로 켜져 있습니다. 다른 앱을 보거나 화면이 가려져도 상단 팝업 알림을 띄웁니다.</div>
+          <div class="muted" id="pushStatusText" style="color:#334155;">기본으로 켜져 있습니다. 여러 알림이 오면 하나로 접혀 목록으로 표시됩니다.</div>
         </div>
         <div style="display:flex; gap:6px;">
           <button type="button" class="btn btn-primary btn-sm" onclick="requestPopupNotificationPermission()">알림 허용</button>
@@ -1248,6 +1248,8 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
   var isRemoteReady = false;
   var isApplyingRemote = false;
   var knownOrderIds = {};
+  var knownOrderStatuses = {};
+  var knownOrderScrapReturned = {};
   var knownPendingUserIds = {};
   var priceSaveTimer = null;
   var SOUND_KEY = 'battery_jaengi_sound_v2';
@@ -1319,6 +1321,7 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     { key: 'newOrder', label: '🔔 새 배차 오더 등록', defaultType: 'chime' },
     { key: 'signupReq', label: '👷 기사 가입 승인 요청 (관리자)', defaultType: 'doubleDing' },
     { key: 'accept', label: '🚗 배차 수락', defaultType: 'cheerful' },
+    { key: 'cancelAccept', label: '↩️ 배차 수락 취소', defaultType: 'lowTone' },
     { key: 'complete', label: '✅ 오더 완료', defaultType: 'chime' },
     { key: 'scrapReturn', label: '🔋 배터리 반납 완료', defaultType: 'siren' }
   ];
@@ -1326,6 +1329,7 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     newOrder: { enabled: true, type: 'chime' },
     signupReq: { enabled: true, type: 'doubleDing' },
     accept: { enabled: true, type: 'cheerful' },
+    cancelAccept: { enabled: true, type: 'lowTone' },
     complete: { enabled: true, type: 'chime' },
     scrapReturn: { enabled: true, type: 'siren' }
   };
@@ -1379,7 +1383,7 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
       el.textContent = '✅ 앱 내 상단 팝업 알림이 켜져 있습니다. (이 브라우저는 시스템 알림 미지원)';
       el.style.color = '#047857';
     } else if (Notification.permission === 'granted') {
-      el.textContent = '✅ 팝업 알림이 허용되어 있습니다. (앱이 백그라운드일 때도 1개만 표시)';
+      el.textContent = '✅ 팝업 알림이 허용되어 있습니다. (여러 알림 수신 시 접혀서 목록으로 표시)';
       el.style.color = '#047857';
     } else if (Notification.permission === 'denied') {
       el.textContent = '⚠️ 시스템 알림이 차단됨. 브라우저 설정에서 허용해 주세요. (앱 내 팝업은 켜짐)';
@@ -1556,6 +1560,54 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     clearTimeout(showToast._timer);
     showToast._timer = setTimeout(function() { el.classList.add('hidden'); }, 2600);
   }
+
+  // 오더 알림 내용 포맷 (지역 · 차종 · 배터리규격)
+  function formatOrderNotifyBody(o) {
+    if (!o) return '';
+    var region = o.region || (o.address ? String(o.address).split(' ')[0] : '지역미상');
+    var vehicle = o.vehicle || '차종미상';
+    var spec = formatOrderSpecText(o) || '-';
+    return region + ' · ' + vehicle + ' · ' + spec;
+  }
+
+  // 상단 팝업 배너 + 시스템 알림 동시 발송 (고유 tag로 접혀서 쌓임)
+  function showAppNotification(title, body, targetTab, orderId, eventKey) {
+    if (eventKey) playDispatchSound(eventKey);
+    if (!popupNotifyEnabled) return;
+
+    var banner = document.getElementById('topPopupBanner');
+    var tEl = document.getElementById('topPopupTitle');
+    var bEl = document.getElementById('topPopupText');
+    if (banner && tEl && bEl) {
+      tEl.textContent = title;
+      bEl.textContent = body;
+      banner.onclick = function() {
+        banner.classList.add('hidden');
+        if (targetTab) switchTab(targetTab);
+        if (orderId && targetTab === 'orders') {
+          setTimeout(function() { openDetail(orderId); }, 150);
+        }
+      };
+      banner.classList.remove('hidden');
+      clearTimeout(showAppNotification._timer);
+      showAppNotification._timer = setTimeout(function() {
+        banner.classList.add('hidden');
+      }, 5500);
+    }
+
+    if ('Notification' in window && Notification.permission === 'granted' && swRegistration && swRegistration.showNotification) {
+      var uniqueTag = 'bbattery-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+      swRegistration.showNotification(title, {
+        body: body,
+        icon: './icon-192.png',
+        badge: './icon-192.png',
+        tag: uniqueTag,
+        renotify: true,
+        data: { targetTab: targetTab || 'orders', orderId: orderId || '' }
+      }).catch(function() {});
+    }
+  }
+
   function haversineMeters(lat1, lon1, lat2, lon2) {
     var R = 6371000, toRad = function(v) { return v * Math.PI / 180; };
     var dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
@@ -1690,8 +1742,16 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
 
   function rememberKnownOrders() {
     knownOrderIds = {};
+    knownOrderStatuses = {};
+    knownOrderScrapReturned = {};
     if (db && Array.isArray(db.orders)) {
-      db.orders.forEach(function(o) { if (o && o.id) knownOrderIds[o.id] = true; });
+      db.orders.forEach(function(o) {
+        if (o && o.id) {
+          knownOrderIds[o.id] = true;
+          knownOrderStatuses[o.id] = o.status;
+          knownOrderScrapReturned[o.id] = !!o.scrapReturned;
+        }
+      });
     }
     knownPendingUserIds = {};
     if (db && Array.isArray(db.users)) {
@@ -1717,6 +1777,8 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
           var remote = snap.data();
           if (remote && remote.payload) {
             var prevKnown = Object.assign({}, knownOrderIds);
+            var prevStatuses = Object.assign({}, knownOrderStatuses);
+            var prevScraps = Object.assign({}, knownOrderScrapReturned);
             var prevPending = Object.assign({}, knownPendingUserIds);
             var hadSnapshot = isRemoteReady;
             isApplyingRemote = true;
@@ -1727,14 +1789,68 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
                 syncInvMeta();
                 try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
 
-                var newOrderObj = null;
+                var notifyQueue = [];
                 if (hadSnapshot && Array.isArray(db.orders)) {
-                  db.orders.forEach(function(o) { if (o && o.id && !prevKnown[o.id]) newOrderObj = o; });
+                  db.orders.forEach(function(o) {
+                    if (!o || !o.id) return;
+                    if (!prevKnown[o.id]) {
+                      notifyQueue.push({
+                        title: '🔔 새 오더 등록',
+                        body: formatOrderNotifyBody(o),
+                        tab: 'orders',
+                        orderId: o.id,
+                        sound: 'newOrder'
+                      });
+                    } else {
+                      var prevSt = prevStatuses[o.id];
+                      if (prevSt === 'wait' && o.status === 'go') {
+                        notifyQueue.push({
+                          title: '🚗 배차 수락',
+                          body: formatOrderNotifyBody(o),
+                          tab: 'orders',
+                          orderId: o.id,
+                          sound: 'accept'
+                        });
+                      } else if ((prevSt === 'go' || prevSt === 'work') && o.status === 'wait') {
+                        notifyQueue.push({
+                          title: '↩️ 배차 수락 취소',
+                          body: formatOrderNotifyBody(o),
+                          tab: 'orders',
+                          orderId: o.id,
+                          sound: 'cancelAccept'
+                        });
+                      } else if (prevSt !== 'done' && o.status === 'done') {
+                        notifyQueue.push({
+                          title: '✅ 오더 완료',
+                          body: formatOrderNotifyBody(o),
+                          tab: 'orders',
+                          orderId: o.id,
+                          sound: 'complete'
+                        });
+                      }
+                      if (!prevScraps[o.id] && o.scrapReturned) {
+                        notifyQueue.push({
+                          title: '🔋 배터리 반납 완료',
+                          body: formatOrderNotifyBody(o),
+                          tab: 'orders',
+                          orderId: o.id,
+                          sound: 'scrapReturn'
+                        });
+                      }
+                    }
+                  });
                 }
-                var newPendingUser = null;
                 if (hadSnapshot && Array.isArray(db.users)) {
                   db.users.forEach(function(u) {
-                    if (u && u.role === 'driver' && u.status === 'pending' && !prevPending[u.id]) newPendingUser = u;
+                    if (u && u.role === 'driver' && u.status === 'pending' && !prevPending[u.id]) {
+                      notifyQueue.push({
+                        title: '👷 기사 가입 승인 요청',
+                        body: (u.name || '이름없음') + ' · ' + u.id + ' · ' + (u.phone || '연락처없음'),
+                        tab: 'drivers',
+                        orderId: '',
+                        sound: 'signupReq'
+                      });
+                    }
                   });
                 }
                 rememberKnownOrders();
@@ -1751,14 +1867,11 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
                 var activeEl = document.activeElement;
                 var isEditingPrice = activeEl && activeEl.classList && activeEl.classList.contains('price-input');
                 if (!isEditingPrice) renderAll();
-                if (newOrderObj) {
-                  playDispatchSound('newOrder');
-                  showToast('🔔 새로운 배차 오더가 도착했습니다!');
-                }
-                if (newPendingUser && currentUser) {
-                  playDispatchSound('signupReq');
-                  showToast('👷 [' + newPendingUser.name + '] 기사 가입 승인 요청이 도착했습니다!');
-                }
+
+                notifyQueue.forEach(function(n) {
+                  if (n.tab === 'drivers' && !hasPerm('approveDriver')) return;
+                  showAppNotification(n.title, n.body, n.tab, n.orderId, n.sound);
+                });
               }
             } catch (err) {}
             isApplyingRemote = false;
@@ -2019,7 +2132,7 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     } catch (e) {}
   }
 
-  /* ==================== 1. 배차현황 (완료 오더 삭제 제한 및 메모만 수정) ==================== */
+  /* ==================== 1. 배차현황 ==================== */
   window.toggleOrderFilter = function(f) { orderFilter = (orderFilter === f) ? 'all' : f; renderOrders(); };
 
   function canEditWaitOrder(o) {
@@ -2151,7 +2264,7 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     o.acceptedTime = nowTimeStr();
     saveDB();
     renderAll();
-    playDispatchSound('accept');
+    showAppNotification('🚗 배차 수락', formatOrderNotifyBody(o), 'orders', o.id, 'accept');
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         function() { updateGpsWatchState(); },
@@ -2175,6 +2288,7 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     saveDB();
     renderAll();
     updateGpsWatchState();
+    showAppNotification('↩️ 배차 수락 취소', formatOrderNotifyBody(o), 'orders', o.id, 'cancelAccept');
     showToast('배차 수락이 취소되어 대기 상태로 되돌아갔습니다.');
   };
 
@@ -2526,7 +2640,7 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
         obj.doneTime = '';
         obj.photos = [];
         db.orders.unshift(obj);
-        playDispatchSound('newOrder');
+        showAppNotification('🔔 새 오더 등록', formatOrderNotifyBody(obj), 'orders', obj.id, 'newOrder');
         showToast(coords ? '새 오더 등록 완료 (좌표 변환 성공)' : '새 오더가 등록되었습니다.');
       }
       saveDB();
@@ -2588,8 +2702,8 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
       '<div class="detail-row"><span class="k">상태</span><span class="v">' + statusBadgeHtml(o.status) + '</span></div>' +
       '<div class="detail-row"><span class="k">차량/장비</span><span class="v">' + esc(o.vehicle) + '</span></div>' +
       '<div class="detail-row"><span class="k">작업/규격</span><span class="v">' + esc(o.type) + ' · ' + esc(formatOrderSpecText(o)) + '</span></div>' +
-      '<div class="detail-row"><span class="k">연락처</span><span class="v" style="cursor:pointer; color:var(--emerald); text-decoration:underline; text-underline-offset:2px;" onclick="closeModal(\'detailModal\'); openContactModal(\'' + o.id + '\')">📞 ' + esc(o.phone) + ' <span style="font-size:10.5px; color:#64748b; text-decoration:none;">(통화/문자)</span></span></div>' +
-      '<div class="detail-row"><span class="k">주소</span><span class="v" style="cursor:pointer; color:var(--blue); text-decoration:underline; text-underline-offset:2px;" onclick="closeModal(\'detailModal\'); openNaviModal(\'' + o.id + '\')">📍 ' + esc(o.address) + ' <span style="font-size:10.5px; color:#64748b; text-decoration:none;">(복사/내비)</span></span></div>' +
+      '<div class="detail-row"><span class="k">연락처</span><span class="v" style="cursor:pointer; color:var(--emerald); text-decoration:underline; text-underline-offset:2px;" onclick="openContactFromDetail(\'' + o.id + '\')">📞 ' + esc(o.phone) + ' <span style="font-size:10.5px; color:#64748b; text-decoration:none;">(통화/문자)</span></span></div>' +
+      '<div class="detail-row"><span class="k">주소</span><span class="v" style="cursor:pointer; color:var(--blue); text-decoration:underline; text-underline-offset:2px;" onclick="openNaviFromDetail(\'' + o.id + '\')">📍 ' + esc(o.address) + ' <span style="font-size:10.5px; color:#64748b; text-decoration:none;">(복사/내비)</span></span></div>' +
       '<div class="detail-row"><span class="k">담당 기사</span><span class="v">' + esc(drv ? drv.name : '미배정') + '</span></div>' +
       '<div class="detail-row"><span class="k">결제/금액</span><span class="v">' + esc(o.payment) + ' · ' + fmtWon(o.amount) + feeText + '</span></div>' +
       '<div class="detail-row"><span class="k">폐배터리</span><span class="v">' + (o.scrapReturned ? '반납완료' : (o.scrapCollected ? '현장수거 (입고 전)' : '미수거')) + '</span></div>' +
@@ -2597,6 +2711,20 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
       (photosHtml ? '<div style="margin-top:12px;"><div class="form-label">등록 사진</div><div style="display:flex;gap:8px;flex-wrap:wrap;">' + photosHtml + '</div></div>' : '');
     document.getElementById('detailModal').classList.remove('hidden');
     pushModalHistory('detailModal');
+  };
+
+  window.openContactFromDetail = function(id) {
+    closeModalInternal('detailModal');
+    var idx = modalHistoryStack.indexOf('detailModal');
+    if (idx !== -1) modalHistoryStack.splice(idx, 1);
+    openContactModal(id);
+  };
+
+  window.openNaviFromDetail = function(id) {
+    closeModalInternal('detailModal');
+    var idx = modalHistoryStack.indexOf('detailModal');
+    if (idx !== -1) modalHistoryStack.splice(idx, 1);
+    openNaviModal(id);
   };
 
   window.openContactModal = function(id) {
@@ -2686,7 +2814,7 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     closeModal('completeConfirmModal');
     renderAll();
     updateGpsWatchState();
-    playDispatchSound('complete');
+    showAppNotification('✅ 오더 완료', formatOrderNotifyBody(o), 'orders', o.id, 'complete');
     showToast('오더가 완료 처리되었습니다.');
   };
 
@@ -2741,7 +2869,7 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     saveDB();
     closeModal('scrapReturnModal');
     renderAll();
-    playDispatchSound('scrapReturn');
+    showAppNotification('🔋 배터리 반납 완료', formatOrderNotifyBody(o), 'orders', o.id, 'scrapReturn');
     showToast('폐배터리 사무실 입고 및 반납 완료 처리되었습니다.');
   };
 
@@ -3257,12 +3385,37 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
 
   document.addEventListener('DOMContentLoaded', function() {
     loadDB(); loadSoundSettings(); initNotificationServiceWorker(); initFirebaseSync();
+
+    // 이미 앱이 켜져 있을 때 알림 클릭 메시지 수신
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', function(ev) {
+        if (ev.data && ev.data.type === 'OPEN_TAB') {
+          if (ev.data.tab) switchTab(ev.data.tab);
+          if (ev.data.orderId && ev.data.tab === 'orders') {
+            setTimeout(function() { openDetail(ev.data.orderId); }, 150);
+          }
+        }
+      });
+    }
+
     try {
       var rawSession = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
       if (rawSession) {
         var s = JSON.parse(rawSession), found = getUserById(s.id);
         if (found && (found.role === 'admin' || found.status === 'approved')) {
           currentUser = found; enterApp();
+
+          // 알림 클릭으로 앱이 새로 열린 경우 해당 탭/오더로 이동
+          try {
+            var params = new URLSearchParams(location.search);
+            var tabParam = params.get('tab');
+            var orderParam = params.get('orderId');
+            if (tabParam) switchTab(tabParam);
+            if (orderParam && tabParam === 'orders') {
+              setTimeout(function() { openDetail(orderParam); }, 200);
+            }
+          } catch (e) {}
+
           var activeCcId = sessionStorage.getItem('active_complete_order_id');
           if (activeCcId) setTimeout(function() { completeOrder(activeCcId); }, 100);
         }
