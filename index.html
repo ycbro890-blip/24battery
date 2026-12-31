@@ -1518,7 +1518,7 @@ const FIREBASE_CONFIG = {
           batteries: [{ spec: '80L', qty: 1 }], spec: '80L',
           phone: '010-2233-4455', region: '울산', address: '울산 북구 농소동 산업로 120',
           lat: 35.6295, lng: 129.3490, amount: 115000, payment: '계좌이체',
-          status: 'wait', driverId: '', scrapReturned: false, stockDeducted: false,
+          status: 'wait', createdBy: 'admin', driverId: '', scrapReturned: false, stockDeducted: false,
           createdDate: t, createdTime: '09:15', acceptedTime: '', doneTime: '',
           memo: '지하 1층 주차장', photos: []
         },
@@ -1527,7 +1527,7 @@ const FIREBASE_CONFIG = {
           brand: '', spec: '24V',
           phone: '010-7788-9900', region: '울산', address: '울산 남구 삼산로 254',
           lat: 35.5390, lng: 129.3350, amount: 50000, payment: '카드',
-          status: 'go', driverId: 'kim', scrapReturned: false, stockDeducted: false,
+          status: 'go', createdBy: 'admin', driverId: 'kim', scrapReturned: false, stockDeducted: false,
           createdDate: t, createdTime: '09:40', acceptedTime: '09:45', doneTime: '',
           memo: '상차 대기 중 긴급 요청', photos: []
         },
@@ -1536,7 +1536,7 @@ const FIREBASE_CONFIG = {
           batteries: [{ spec: 'AGM70', qty: 1 }], spec: 'AGM70',
           phone: '010-3344-5566', region: '울산', address: '울산 중구 성남동 190',
           lat: 35.5540, lng: 129.3200, amount: 220000, payment: '계좌이체',
-          status: 'done', driverId: 'lee', scrapReturned: true, stockDeducted: true,
+          status: 'done', createdBy: 'admin', driverId: 'lee', scrapReturned: true, stockDeducted: true,
           createdDate: t, createdTime: '08:10', acceptedTime: '08:15', doneTime: '08:50',
           memo: '', photos: []
         }
@@ -1889,8 +1889,15 @@ const FIREBASE_CONFIG = {
     } catch (e) {}
   }
 
-  /* ==================== 1. 배차현황 ==================== */
+  /* ==================== 1. 배차현황 (권한 제어 & 수락취소 반영) ==================== */
   window.toggleOrderFilter = function(f) { orderFilter = (orderFilter === f) ? 'all' : f; renderOrders(); };
+
+  function canEditWaitOrder(o) {
+    return isAdmin() || (o.createdBy && currentUser && o.createdBy === currentUser.id);
+  }
+  function canManageAcceptedOrder(o) {
+    return isAdmin() || (o.driverId && currentUser && o.driverId === currentUser.id);
+  }
 
   function statusBadgeHtml(status) {
     if (status === 'wait') return '<span class="badge b-wait">대기</span>';
@@ -1932,32 +1939,52 @@ const FIREBASE_CONFIG = {
       var drvName = drv ? drv.name : '미배정';
       var specText = esc(formatOrderSpecText(o));
       var btns = '';
+
       if (o.status === 'wait') {
+        var canWaitEdit = canEditWaitOrder(o);
         btns += '<button type="button" class="act-accept" onclick="acceptOrder(\'' + o.id + '\')">수락</button>';
         btns += '<button type="button" class="act-detail" onclick="openDetail(\'' + o.id + '\')">상세내용</button>';
-        btns += '<button type="button" class="act-edit" onclick="openOrderModal(\'' + o.id + '\')">수정</button>';
-        btns += '<button type="button" class="act-del" onclick="deleteOrder(\'' + o.id + '\')">삭제</button>';
+        if (canWaitEdit) {
+          btns += '<button type="button" class="act-edit" onclick="openOrderModal(\'' + o.id + '\')">수정</button>';
+          btns += '<button type="button" class="act-del" onclick="deleteOrder(\'' + o.id + '\')">삭제</button>';
+        }
       } else if (o.status === 'go') {
-        btns += '<button type="button" class="act-done" onclick="completeOrder(\'' + o.id + '\')">완료</button>';
+        var canGoManage = canManageAcceptedOrder(o);
+        if (canGoManage) {
+          btns += '<button type="button" class="act-done" onclick="completeOrder(\'' + o.id + '\')">완료</button>';
+          btns += '<button type="button" class="act-arrive" onclick="cancelAcceptOrder(\'' + o.id + '\')">수락취소</button>';
+        }
         btns += '<button type="button" class="act-detail" onclick="openDetail(\'' + o.id + '\')">상세내용</button>';
-        btns += '<button type="button" class="act-edit" onclick="openOrderModal(\'' + o.id + '\')">수정</button>';
-        btns += '<button type="button" class="act-del" onclick="deleteOrder(\'' + o.id + '\')">삭제</button>';
+        if (canGoManage) {
+          btns += '<button type="button" class="act-edit" onclick="openOrderModal(\'' + o.id + '\')">수정</button>';
+          btns += '<button type="button" class="act-del" onclick="deleteOrder(\'' + o.id + '\')">삭제</button>';
+        }
       } else if (o.status === 'work') {
-        btns += '<button type="button" class="act-done" onclick="completeOrder(\'' + o.id + '\')">완료</button>';
+        var canWorkManage = canManageAcceptedOrder(o);
+        if (canWorkManage) {
+          btns += '<button type="button" class="act-done" onclick="completeOrder(\'' + o.id + '\')">완료</button>';
+          btns += '<button type="button" class="act-arrive" onclick="cancelAcceptOrder(\'' + o.id + '\')">수락취소</button>';
+        }
         btns += '<button type="button" class="act-detail" onclick="openDetail(\'' + o.id + '\')">상세내용</button>';
         if (o.scrapReturned) btns += '<button type="button" class="act-scrap on" disabled style="opacity:0.5; cursor:not-allowed;">배터리반납</button>';
         else if (o.scrapCollected) btns += '<button type="button" class="act-scrap" onclick="toggleScrap(\'' + o.id + '\')">배터리반납</button>';
         else btns += '<button type="button" class="act-scrap" disabled style="opacity:0.45; cursor:not-allowed;">배터리반납</button>';
-        btns += '<button type="button" class="act-edit" onclick="openOrderModal(\'' + o.id + '\')">수정</button>';
-        btns += '<button type="button" class="act-del" onclick="deleteOrder(\'' + o.id + '\')">삭제</button>';
+        if (canWorkManage) {
+          btns += '<button type="button" class="act-edit" onclick="openOrderModal(\'' + o.id + '\')">수정</button>';
+          btns += '<button type="button" class="act-del" onclick="deleteOrder(\'' + o.id + '\')">삭제</button>';
+        }
       } else {
+        var canDoneManage = canManageAcceptedOrder(o);
         btns += '<button type="button" class="act-detail" onclick="openDetail(\'' + o.id + '\')">상세내용</button>';
         if (o.scrapReturned) btns += '<button type="button" class="act-scrap on" disabled style="opacity:0.5; cursor:not-allowed;">배터리반납</button>';
         else if (o.scrapCollected) btns += '<button type="button" class="act-scrap" onclick="toggleScrap(\'' + o.id + '\')">배터리반납</button>';
         else btns += '<button type="button" class="act-scrap" disabled style="opacity:0.45; cursor:not-allowed;">배터리반납</button>';
-        btns += '<button type="button" class="act-edit" onclick="openOrderModal(\'' + o.id + '\')">수정</button>';
-        btns += '<button type="button" class="act-del" onclick="deleteOrder(\'' + o.id + '\')">삭제</button>';
+        if (canDoneManage) {
+          btns += '<button type="button" class="act-edit" onclick="openOrderModal(\'' + o.id + '\')">수정</button>';
+          btns += '<button type="button" class="act-del" onclick="deleteOrder(\'' + o.id + '\')">삭제</button>';
+        }
       }
+
       return '<div class="order-card">' +
         '<div class="order-top">' +
           '<div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">' +
@@ -2000,9 +2027,29 @@ const FIREBASE_CONFIG = {
     showToast('오더를 수락했습니다. (이동 중 · 도착 자동 감지)');
   };
 
+  window.cancelAcceptOrder = function(id) {
+    var o = db.orders.find(function(x) { return x.id === id; });
+    if (!o) return;
+    if (!canManageAcceptedOrder(o)) {
+      showToast('수락한 기사 또는 관리자만 수락을 취소할 수 있습니다.');
+      return;
+    }
+    o.status = 'wait';
+    o.driverId = '';
+    o.acceptedTime = '';
+    saveDB();
+    renderAll();
+    updateGpsWatchState();
+    showToast('배차 수락이 취소되어 대기 상태로 되돌아갔습니다.');
+  };
+
   window.completeOrder = function(id) {
     var o = db.orders.find(function(x) { return x.id === id; });
     if (!o) return;
+    if (o.status !== 'wait' && !canManageAcceptedOrder(o)) {
+      showToast('수락한 기사 또는 관리자만 완료 처리할 수 있습니다.');
+      return;
+    }
     try { sessionStorage.setItem('active_complete_order_id', id); } catch (e) {}
     pendingCompletePhotos = [];
     ccBaseAmount = (o.baseAmount != null) ? (Number(o.baseAmount) || 0) : (Number(o.amount) || 0);
@@ -2198,26 +2245,37 @@ const FIREBASE_CONFIG = {
   window.openOrderModal = function(id) {
     syncInvMeta();
     populateJumpSelect();
-    document.getElementById('editOrderId').value = id || '';
-    document.getElementById('orderModalTitle').textContent = id ? '오더 수정' : '새 오더 등록';
     if (id) {
       var o = db.orders.find(function(x) { return x.id === id; });
       if (!o) return;
-      document.getElementById('ofType').value = o.type || '배터리 교체';
-      document.getElementById('ofVehicle').value = o.vehicle || '';
-      if (o.type === '점프 작업') {
-        document.getElementById('ofJumpKind').value = o.spec || '';
+      if (o.status === 'wait' && !canEditWaitOrder(o)) {
+        showToast('오더를 등록한 기사 또는 관리자만 수정할 수 있습니다.');
+        return;
+      }
+      if (o.status !== 'wait' && !canManageAcceptedOrder(o)) {
+        showToast('오더를 수락한 기사 또는 관리자만 수정할 수 있습니다.');
+        return;
+      }
+    }
+    document.getElementById('editOrderId').value = id || '';
+    document.getElementById('orderModalTitle').textContent = id ? '오더 수정' : '새 오더 등록';
+    if (id) {
+      var o2 = db.orders.find(function(x) { return x.id === id; });
+      document.getElementById('ofType').value = o2.type || '배터리 교체';
+      document.getElementById('ofVehicle').value = o2.vehicle || '';
+      if (o2.type === '점프 작업') {
+        document.getElementById('ofJumpKind').value = o2.spec || '';
       } else {
-        orderBatteryItems = getOrderBatteryList(o);
+        orderBatteryItems = getOrderBatteryList(o2);
         if (!orderBatteryItems.length) orderBatteryItems = [{ spec: SPECS[0] || '', qty: 1 }];
       }
-      document.getElementById('ofPhone').value = o.phone || '';
-      var addr = (o.address || '').trim();
+      document.getElementById('ofPhone').value = o2.phone || '';
+      var addr = (o2.address || '').trim();
       var regionEl = document.getElementById('ofRegion');
       var regions = ['경주', '포항', '영천', '울산'];
       var matchedRegion = '';
-      if (o.region && regions.indexOf(o.region) !== -1) {
-        matchedRegion = o.region;
+      if (o2.region && regions.indexOf(o2.region) !== -1) {
+        matchedRegion = o2.region;
       } else {
         for (var ri = 0; ri < regions.length; ri++) {
           if (addr.indexOf(regions[ri]) === 0) {
@@ -2233,9 +2291,9 @@ const FIREBASE_CONFIG = {
         regionEl.value = '경주';
       }
       document.getElementById('ofAddress').value = addr;
-      document.getElementById('ofAmount').value = (o.baseAmount != null) ? (Number(o.baseAmount) || 0) : (Number(o.amount) || 0);
-      document.getElementById('ofPay').value = o.payment || '계좌이체';
-      document.getElementById('ofMemo').value = o.memo || '';
+      document.getElementById('ofAmount').value = (o2.baseAmount != null) ? (Number(o2.baseAmount) || 0) : (Number(o2.amount) || 0);
+      document.getElementById('ofPay').value = o2.payment || '계좌이체';
+      document.getElementById('ofMemo').value = o2.memo || '';
     } else {
       document.getElementById('orderForm').reset();
       document.getElementById('ofType').value = '배터리 교체';
@@ -2290,6 +2348,7 @@ const FIREBASE_CONFIG = {
     } else {
       obj.id = 'ORD-' + Date.now().toString().slice(-4);
       obj.status = 'wait';
+      obj.createdBy = currentUser ? currentUser.id : '';
       obj.driverId = '';
       obj.scrapReturned = false;
       obj.scrapCollected = false;
@@ -2309,7 +2368,17 @@ const FIREBASE_CONFIG = {
   };
 
   window.deleteOrder = function(id) {
-    db.orders = db.orders.filter(function(o) { return o.id !== id; });
+    var o = db.orders.find(function(x) { return x.id === id; });
+    if (!o) return;
+    if (o.status === 'wait' && !canEditWaitOrder(o)) {
+      showToast('오더를 등록한 기사 또는 관리자만 삭제할 수 있습니다.');
+      return;
+    }
+    if (o.status !== 'wait' && !canManageAcceptedOrder(o)) {
+      showToast('오더를 수락한 기사 또는 관리자만 삭제할 수 있습니다.');
+      return;
+    }
+    db.orders = db.orders.filter(function(x) { return x.id !== id; });
     saveDB();
     renderAll();
     showToast('오더가 삭제되었습니다.');
