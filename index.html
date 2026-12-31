@@ -893,6 +893,25 @@
   </div>
 </div>
 
+<!-- ==================== 연락처(통화/문자) 선택 모달 ==================== -->
+<div id="contactModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('contactModal')">
+  <div class="modal-sheet">
+    <div class="modal-head">
+      <h3>고객 연락하기</h3>
+      <button type="button" class="modal-close" onclick="closeModal('contactModal')">✕</button>
+    </div>
+    <div style="background:#eff6ff; border:1.5px solid #bfdbfe; border-radius:12px; padding:11px 12px; margin-bottom:12px;">
+      <div id="contactVehicleText" style="font-size:12px; font-weight:700; color:#1e40af; margin-bottom:3px;"></div>
+      <div id="contactPhoneText" style="font-size:17px; font-weight:900; color:#0f172a;"></div>
+    </div>
+    <div style="display:grid; grid-template-columns:1fr; gap:8px;">
+      <a id="contactCallLink" href="#" class="btn btn-emerald btn-block" onclick="closeModal('contactModal')">📞 통화하기</a>
+      <a id="contactSmsLink" href="#" class="btn btn-primary btn-block" onclick="closeModal('contactModal')">📩 문자 보내기</a>
+      <button type="button" class="btn btn-outline btn-block" onclick="copyCurrentContactPhone()">📋 번호 복사하기</button>
+    </div>
+  </div>
+</div>
+
 <!-- ==================== 오더 완료 확인 모달 ==================== -->
 <div id="completeConfirmModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('completeConfirmModal')">
   <div class="modal-sheet">
@@ -924,7 +943,13 @@
       <div id="ccCardArea" class="bank-box hidden" style="margin-top:-4px; margin-bottom:12px; background:#fef3c7; border-color:#fcd34d;">
         <div class="bank-txt" style="color:#92400e;">💳 카드 결제 (+10% 부가세 자동 반영)</div>
         <div class="bank-btns">
-          <a id="ccCardAppLink" href="#" class="btn btn-amber btn-sm" style="grid-column:1 / -1;" onclick="openCardApp(event)">💳 카드 결제 앱 실행하기 (비즈원Pay)</a>
+          <a id="ccCardAppLink"
+             href="intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.bizonepay.kovan;end"
+             class="btn btn-amber btn-sm"
+             style="grid-column:1 / -1;"
+             onclick="onCardAppClick(event)">
+            💳 카드 결제 앱 실행하기 (비즈원Pay)
+          </a>
         </div>
       </div>
 
@@ -2104,7 +2129,10 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
         '<div class="order-title">' + esc(o.vehicle) + ' · ' + specText + '</div>' +
         '<div class="order-meta">' +
           '<div style="cursor:pointer; color:var(--blue); font-weight:700; text-decoration:underline; text-underline-offset:2px;" onclick="openNaviModal(\'' + o.id + '\')">📍 ' + esc(o.address) + ' <span style="font-size:10.5px; color:#64748b; text-decoration:none;">(복사/내비)</span></div>' +
-          '<div>📞 ' + esc(o.phone) + ' · 👷 담당: <b>' + esc(drvName) + '</b></div>' +
+          '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">' +
+            '<span style="cursor:pointer; color:var(--emerald); font-weight:800; text-decoration:underline; text-underline-offset:2px;" onclick="openContactModal(\'' + o.id + '\')">📞 ' + esc(o.phone) + '</span>' +
+            '<span>· 👷 담당: <b>' + esc(drvName) + '</b></span>' +
+          '</div>' +
         '</div>' +
         '<div class="order-price-row">' +
           '<span class="muted">결제: <b>' + esc(o.payment) + (o.payment === '카드' ? ' (+10%)' : '') + '</b></span>' +
@@ -2210,13 +2238,16 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     if (isBank) updateCcSmsLink();
   };
 
-  window.openCardApp = function(e) {
-    if (e) e.preventDefault();
+  window.onCardAppClick = function(e) {
     var finalAmt = Number(document.getElementById('ccAmount').value) || 0;
     copyText(String(finalAmt));
+    var isAndroid = /Android/i.test(navigator.userAgent);
+    if (!isAndroid) {
+      if (e) e.preventDefault();
+      showToast('금액(' + fmtWon(finalAmt) + ') 복사됨 · 홈 화면에서 비즈원Pay를 열어주세요.');
+      return;
+    }
     showToast('결제 금액(' + fmtWon(finalAmt) + ') 복사됨 · 비즈원Pay 실행 중...');
-    // scheme 제거, 메인 실행(LAUNCHER) 인텐트로 바로 실행
-    window.location.href = 'intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.bizonepay.kovan;end';
   };
 
   window.updateCcSmsLink = function() {
@@ -2557,8 +2588,8 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
       '<div class="detail-row"><span class="k">상태</span><span class="v">' + statusBadgeHtml(o.status) + '</span></div>' +
       '<div class="detail-row"><span class="k">차량/장비</span><span class="v">' + esc(o.vehicle) + '</span></div>' +
       '<div class="detail-row"><span class="k">작업/규격</span><span class="v">' + esc(o.type) + ' · ' + esc(formatOrderSpecText(o)) + '</span></div>' +
-      '<div class="detail-row"><span class="k">연락처</span><span class="v">' + esc(o.phone) + '</span></div>' +
-      '<div class="detail-row"><span class="k">주소</span><span class="v">' + esc(o.address) + '</span></div>' +
+      '<div class="detail-row"><span class="k">연락처</span><span class="v" style="cursor:pointer; color:var(--emerald); text-decoration:underline; text-underline-offset:2px;" onclick="closeModal(\'detailModal\'); openContactModal(\'' + o.id + '\')">📞 ' + esc(o.phone) + ' <span style="font-size:10.5px; color:#64748b; text-decoration:none;">(통화/문자)</span></span></div>' +
+      '<div class="detail-row"><span class="k">주소</span><span class="v" style="cursor:pointer; color:var(--blue); text-decoration:underline; text-underline-offset:2px;" onclick="closeModal(\'detailModal\'); openNaviModal(\'' + o.id + '\')">📍 ' + esc(o.address) + ' <span style="font-size:10.5px; color:#64748b; text-decoration:none;">(복사/내비)</span></span></div>' +
       '<div class="detail-row"><span class="k">담당 기사</span><span class="v">' + esc(drv ? drv.name : '미배정') + '</span></div>' +
       '<div class="detail-row"><span class="k">결제/금액</span><span class="v">' + esc(o.payment) + ' · ' + fmtWon(o.amount) + feeText + '</span></div>' +
       '<div class="detail-row"><span class="k">폐배터리</span><span class="v">' + (o.scrapReturned ? '반납완료' : (o.scrapCollected ? '현장수거 (입고 전)' : '미수거')) + '</span></div>' +
@@ -2566,6 +2597,22 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
       (photosHtml ? '<div style="margin-top:12px;"><div class="form-label">등록 사진</div><div style="display:flex;gap:8px;flex-wrap:wrap;">' + photosHtml + '</div></div>' : '');
     document.getElementById('detailModal').classList.remove('hidden');
     pushModalHistory('detailModal');
+  };
+
+  window.openContactModal = function(id) {
+    var o = db.orders.find(function(x) { return x.id === id; });
+    if (!o || !o.phone) return;
+    var cleanPhone = String(o.phone).replace(/[^0-9+]/g, '');
+    document.getElementById('contactVehicleText').textContent = (o.vehicle || '고객') + ' · ' + (o.type || '');
+    document.getElementById('contactPhoneText').textContent = o.phone;
+    document.getElementById('contactCallLink').href = 'tel:' + cleanPhone;
+    document.getElementById('contactSmsLink').href = 'sms:' + cleanPhone;
+    document.getElementById('contactModal').classList.remove('hidden');
+    pushModalHistory('contactModal');
+  };
+
+  window.copyCurrentContactPhone = function() {
+    copyText(document.getElementById('contactPhoneText').textContent || '');
   };
 
   window.openNaviModal = function(id) {
