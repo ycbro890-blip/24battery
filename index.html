@@ -1,8 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<link rel="icon" type="image/png" href="./icon-192.png">
-<link rel="apple-touch-icon" href="./icon-192.png">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#2563eb">
@@ -11,8 +9,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="빳데리쟁이">
 <title>빳데리쟁이 - 배차/정산 관리</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%232563eb'/%3E%3Cpath d='M108 32L52 108h40l-8 52 56-76h-40l8-52z' fill='%23facc15' stroke='%23ffffff' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%232563eb'/%3E%3Cpath d='M108 32L52 108h40l-8 52 56-76h-40l8-52z' fill='%23facc15' stroke='%23ffffff' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
 <!-- Firebase JS SDK (Compat v10.x) -->
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -21,7 +19,7 @@
   // 단일 HTML 파일용 동적 PWA Web App Manifest 주입
   (function() {
     try {
-      var iconSvg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='108' fill='%232563eb'/%3E%3Cpath d='M288 84L138 288h108l-22 140 150-204H266l22-140z' fill='%23facc15' stroke='%23ffffff' stroke-width='10' stroke-linejoin='round'/%3E%3C/svg%3E";
+      var iconUrl = new URL("./icon-192.png", location.href).href;
       var manifest = {
         name: "빳데리쟁이 배차관리",
         short_name: "빳데리쟁이",
@@ -31,8 +29,8 @@
         theme_color: "#2563eb",
         orientation: "portrait",
         icons: [
-          { src: iconSvg, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" },
-          { src: iconSvg, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+          { src: iconUrl, sizes: "192x192", type: "image/png", purpose: "any maskable" },
+          { src: iconUrl, sizes: "512x512", type: "image/png", purpose: "any maskable" }
         ]
       };
       var blob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
@@ -1196,6 +1194,29 @@ const FIREBASE_CONFIG = {
   var FCM_VAPID_KEY = "BOCj_U6kXmwAR-cApG1mEws2QtxlP5bld65ixIDcSlm88eWLMBcrQGfTuf8BxS9z39hfKWCIuCzq7PQbiJEpClQ";
   var fcmMessaging = null;
 
+  // 앱 실행 시 또는 화면으로 돌아올 때 상단바 알림 자동 제거
+  function clearPushNotifications() {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.ready.then(function(reg) {
+        if (reg.active) {
+          reg.active.postMessage({ type: 'CLEAR_NOTIFICATIONS' });
+        }
+        if (reg.getNotifications) {
+          reg.getNotifications().then(function(list) {
+            list.forEach(function(n) { n.close(); });
+          }).catch(function() {});
+        }
+      }).catch(function() {});
+    }
+  }
+
+  window.addEventListener('load', clearPushNotifications);
+  document.addEventListener('visibilitychange', function() {
+    if (document.visibilityState === 'visible') {
+      clearPushNotifications();
+    }
+  });
+
   function initFcmPushToken() {
     if (!('serviceWorker' in navigator) || !('Notification' in window)) return;
     if (typeof firebase === 'undefined' || !firebase.messaging) return;
@@ -1231,6 +1252,7 @@ const FIREBASE_CONFIG = {
     if (!('serviceWorker' in navigator)) return;
     navigator.serviceWorker.register('./firebase-messaging-sw.js').then(function(reg) {
       swRegistration = reg;
+      clearPushNotifications();
     }).catch(function() {});
   }
 
@@ -1344,11 +1366,10 @@ const FIREBASE_CONFIG = {
     if (!popupNotifyEnabled) return;
     try {
       if ('Notification' in window && Notification.permission === 'granted') {
-        var iconUrl = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%232563eb'/%3E%3Cpath d='M108 32L52 108h40l-8 52 56-76h-40l8-52z' fill='%23facc15' stroke='%23ffffff' stroke-width='4' stroke-linejoin='round'/%3E%3C/svg%3E";
         var opts = {
           body: body || '',
-          icon: iconUrl,
-          badge: iconUrl,
+          icon: './icon-192.png',
+          badge: './badge-96.png',
           tag: 'bbatteryman-alert',
           renotify: true,
           requireInteraction: true,
@@ -1729,14 +1750,10 @@ const FIREBASE_CONFIG = {
                 }
                 if (newOrderObj) {
                   playDispatchSound('newOrder');
-                  // 중복 알림 방지: 시스템 팝업은 FCM 단일 경로로만 표시
-                  // showPopupNotification('🔔 새 배차 오더 도착', (newOrderObj.vehicle || '') + ' · ' + (newOrderObj.address || ''));
                   showToast('🔔 새로운 배차 오더가 도착했습니다!');
                 }
                 if (newPendingUser && currentUser) {
                   playDispatchSound('signupReq');
-                  // 중복 알림 방지: 시스템 팝업은 FCM 단일 경로로만 표시
-                  // showPopupNotification('👷 기사 가입 승인 요청', newPendingUser.name + ' (' + newPendingUser.phone + ')님이 가입을 신청했습니다.');
                   showToast('👷 [' + newPendingUser.name + '] 기사 가입 승인 요청이 도착했습니다!');
                 }
               }
@@ -1990,6 +2007,7 @@ const FIREBASE_CONFIG = {
     renderAll();
     updateGpsWatchState();
     initFcmPushToken();
+    clearPushNotifications();
   }
 
   /* ==================== 탭 전환 ==================== */
@@ -2192,8 +2210,6 @@ const FIREBASE_CONFIG = {
     saveDB();
     renderAll();
     playDispatchSound('accept');
-    // 중복 알림 방지: 시스템 팝업은 FCM 단일 경로로만 표시
-    // showPopupNotification('🚗 배차 수락', (o.vehicle || '') + ' · ' + (currentUser ? currentUser.name : '') + ' 기사가 수락했습니다.');
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         function() { updateGpsWatchState(); },
@@ -2995,8 +3011,6 @@ const FIREBASE_CONFIG = {
       obj.photos = [];
       db.orders.unshift(obj);
       playDispatchSound('newOrder');
-      // 중복 알림 방지: 시스템 팝업은 FCM 단일 경로로만 표시
-      // showPopupNotification('🔔 새 배차 오더 등록', obj.vehicle + ' · ' + obj.address);
       showToast('새 오더가 등록되었습니다.');
     }
     saveDB();
@@ -3100,8 +3114,6 @@ const FIREBASE_CONFIG = {
     renderAll();
     updateGpsWatchState();
     playDispatchSound('complete');
-    // 중복 알림 방지: 시스템 팝업은 FCM 단일 경로로만 표시
-    // showPopupNotification('✅ 오더 완료', (o.vehicle || '') + ' · ' + fmtWon(o.amount));
     showToast('오더가 완료 처리되었습니다.');
   };
 
@@ -3167,8 +3179,6 @@ const FIREBASE_CONFIG = {
     closeModal('scrapReturnModal');
     renderAll();
     playDispatchSound('scrapReturn');
-    // 중복 알림 방지: 시스템 팝업은 FCM 단일 경로로만 표시
-    // showPopupNotification('🔋 배터리 반납 완료', (o.vehicle || '') + ' 폐배터리 입고 반납이 완료되었습니다.');
     showToast('폐배터리 사무실 입고 및 반납 완료 처리되었습니다.');
   };
 
