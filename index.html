@@ -1246,7 +1246,7 @@ const FIREBASE_CONFIG = {
     complete: { enabled: true, type: 'chime' },
     scrapReturn: { enabled: true, type: 'siren' }
   };
-  var customSoundDataMap = {}; // { [eventKey]: { name, dataUrl } }
+  var customSoundDataMap = {};
   var audioCtx = null;
 
   function loadSoundSettings() {
@@ -1299,13 +1299,13 @@ const FIREBASE_CONFIG = {
       el.textContent = '✅ 앱 내 상단 팝업 알림이 켜져 있습니다. (이 브라우저는 시스템 알림 미지원)';
       el.style.color = '#047857';
     } else if (Notification.permission === 'granted') {
-      el.textContent = '✅ 팝업 알림이 허용되어 있습니다. (앱이 백그라운드일 때도 표시)';
+      el.textContent = '✅ 팝업 알림이 허용되어 있습니다. (앱이 백그라운드일 때도 1개만 표시)';
       el.style.color = '#047857';
     } else if (Notification.permission === 'denied') {
       el.textContent = '⚠️ 시스템 알림이 차단됨. 브라우저 설정에서 허용해 주세요. (앱 내 팝업은 켜짐)';
       el.style.color = '#b91c1c';
     } else {
-      el.textContent = '✅ 앱 내 팝업 알림이 기본 켜짐 상태입니다. [알림 허용]으로 시스템 알림도 켤 수 있습니다.';
+      el.textContent = '✅ 앱 내 상단 팝업 알림이 기본 켜짐 상태입니다. [알림 허용]으로 시스템 알림도 켤 수 있습니다.';
       el.style.color = '#047857';
     }
   }
@@ -1695,7 +1695,6 @@ const FIREBASE_CONFIG = {
                 syncInvMeta();
                 try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
 
-                // 새 오더 및 새 가입 승인 요청 감지
                 var newOrderObj = null;
                 if (hadSnapshot && Array.isArray(db.orders)) {
                   db.orders.forEach(function(o) {
@@ -1712,7 +1711,6 @@ const FIREBASE_CONFIG = {
                 }
                 rememberKnownOrders();
 
-                // 현재 로그인된 사용자 정보 최신화 (삭제되었으면 강제 로그아웃)
                 if (currentUser) {
                   var updatedUser = getUserById(currentUser.id);
                   if (!updatedUser) {
@@ -1722,7 +1720,6 @@ const FIREBASE_CONFIG = {
                   }
                   currentUser = updatedUser;
                 }
-                // 단가표 입력 중일 때는 입력창이 튕기지 않도록 전체 리렌더 생략
                 var activeEl = document.activeElement;
                 var isEditingPrice = activeEl && activeEl.classList && activeEl.classList.contains('price-input');
                 if (!isEditingPrice) {
@@ -1730,11 +1727,13 @@ const FIREBASE_CONFIG = {
                 }
                 if (newOrderObj) {
                   playDispatchSound('newOrder');
+                  // 중복 알림 방지: 시스템 팝업은 FCM 단일 경로로만 표시
                   // showPopupNotification('🔔 새 배차 오더 도착', (newOrderObj.vehicle || '') + ' · ' + (newOrderObj.address || ''));
                   showToast('🔔 새로운 배차 오더가 도착했습니다!');
                 }
                 if (newPendingUser && currentUser) {
                   playDispatchSound('signupReq');
+                  // 중복 알림 방지: 시스템 팝업은 FCM 단일 경로로만 표시
                   // showPopupNotification('👷 기사 가입 승인 요청', newPendingUser.name + ' (' + newPendingUser.phone + ')님이 가입을 신청했습니다.');
                   showToast('👷 [' + newPendingUser.name + '] 기사 가입 승인 요청이 도착했습니다!');
                 }
@@ -1899,6 +1898,9 @@ const FIREBASE_CONFIG = {
 
   window.handleLogin = function(e) {
     e.preventDefault();
+    if (!db || !Array.isArray(db.users)) {
+      loadDB();
+    }
     var id = document.getElementById('loginId').value.trim();
     var pw = document.getElementById('loginPw').value.trim();
     var auto = document.getElementById('autoLoginCheck').checked;
@@ -2188,7 +2190,8 @@ const FIREBASE_CONFIG = {
     saveDB();
     renderAll();
     playDispatchSound('accept');
-     showPopupNotification('🚗 배차 수락', (o.vehicle || '') + ' · ' + (currentUser ? currentUser.name : '') + ' 기사가 수락했습니다.');
+    // 중복 알림 방지: 시스템 팝업은 FCM 단일 경로로만 표시
+    // showPopupNotification('🚗 배차 수락', (o.vehicle || '') + ' · ' + (currentUser ? currentUser.name : '') + ' 기사가 수락했습니다.');
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         function() { updateGpsWatchState(); },
@@ -2270,14 +2273,13 @@ const FIREBASE_CONFIG = {
     if (isBank) updateCcSmsLink();
   };
 
-      window.openCardApp = function(e) {
+  window.openCardApp = function(e) {
     if (e) e.preventDefault();
     var finalAmt = Number(document.getElementById('ccAmount').value) || 0;
     copyText(String(finalAmt));
     showToast('결제 금액(' + fmtWon(finalAmt) + ') 복사됨 · 비즈원Pay 실행 중...');
     window.location.href = 'intent://launch#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.bizonepay.kovan;end';
   };
-
 
   window.updateCcSmsLink = function() {
     var id = document.getElementById('ccOrderId').value;
@@ -2991,6 +2993,7 @@ const FIREBASE_CONFIG = {
       obj.photos = [];
       db.orders.unshift(obj);
       playDispatchSound('newOrder');
+      // 중복 알림 방지: 시스템 팝업은 FCM 단일 경로로만 표시
       // showPopupNotification('🔔 새 배차 오더 등록', obj.vehicle + ' · ' + obj.address);
       showToast('새 오더가 등록되었습니다.');
     }
@@ -3095,7 +3098,8 @@ const FIREBASE_CONFIG = {
     renderAll();
     updateGpsWatchState();
     playDispatchSound('complete');
-     showPopupNotification('✅ 오더 완료', (o.vehicle || '') + ' · ' + fmtWon(o.amount));
+    // 중복 알림 방지: 시스템 팝업은 FCM 단일 경로로만 표시
+    // showPopupNotification('✅ 오더 완료', (o.vehicle || '') + ' · ' + fmtWon(o.amount));
     showToast('오더가 완료 처리되었습니다.');
   };
 
@@ -3161,6 +3165,7 @@ const FIREBASE_CONFIG = {
     closeModal('scrapReturnModal');
     renderAll();
     playDispatchSound('scrapReturn');
+    // 중복 알림 방지: 시스템 팝업은 FCM 단일 경로로만 표시
     // showPopupNotification('🔋 배터리 반납 완료', (o.vehicle || '') + ' 폐배터리 입고 반납이 완료되었습니다.');
     showToast('폐배터리 사무실 입고 및 반납 완료 처리되었습니다.');
   };
@@ -3383,7 +3388,7 @@ const FIREBASE_CONFIG = {
   }
 
   /* ==================== 초기화 ==================== */
-  window.onload = function() {
+  document.addEventListener('DOMContentLoaded', function() {
     loadDB();
     loadSoundSettings();
     initNotificationServiceWorker();
@@ -3403,7 +3408,7 @@ const FIREBASE_CONFIG = {
         }
       }
     } catch (e) {}
-  };
+  });
 })();
 </script>
 </body>
