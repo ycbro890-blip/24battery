@@ -19,12 +19,11 @@ messaging.onBackgroundMessage((payload) => {
 
   const title = payload.data?.title || '빳데리쟁이 알림';
   const body = payload.data?.body || '';
-  const iconUrl = './icon-192.png'; // 실제 PNG 파일 경로로 변경
 
   return self.registration.showNotification(title, {
     body: body,
-    icon: iconUrl,
-    badge: iconUrl,
+    icon: './icon-192.png',   // 알림창 내렸을 때 보이는 컬러 번개 아이콘
+    badge: './badge-96.png',  // 상단바에 뜨는 투명 배경 흰색 번개 아이콘
     tag: 'bbatteryman-alert',
     renotify: true,
     requireInteraction: true,
