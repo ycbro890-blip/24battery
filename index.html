@@ -1145,6 +1145,8 @@ const FIREBASE_CONFIG = {
   appId: "1:369339535570:web:30690078cf06936d941d0b"
 };
 
+const KAKAO_REST_API_KEY = "여기에_카카오_REST_API_키를_입력하세요";
+
 (function() {
   var STORAGE_KEY = 'battery_jaengi_db_v1';
   var SESSION_KEY = 'battery_jaengi_session_v1';
@@ -1536,6 +1538,39 @@ const FIREBASE_CONFIG = {
             Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
             Math.sin(dLon / 2) * Math.sin(dLon / 2);
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function geocodeAddress(address) {
+    return new Promise(function(resolve) {
+      if (!KAKAO_REST_API_KEY || KAKAO_REST_API_KEY.indexOf('여기에_') === 0 || !address) {
+        resolve(null);
+        return;
+      }
+      fetch('https://dapi.kakao.com/v2/local/search/address.json?query=' + encodeURIComponent(address), {
+        headers: { 'Authorization': 'KakaoAK ' + KAKAO_REST_API_KEY }
+      })
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+          if (data && data.documents && data.documents.length > 0) {
+            var doc = data.documents[0];
+            resolve({ lat: parseFloat(doc.y), lng: parseFloat(doc.x) });
+          } else {
+            fetch('https://dapi.kakao.com/v2/local/search/keyword.json?query=' + encodeURIComponent(address), {
+              headers: { 'Authorization': 'KakaoAK ' + KAKAO_REST_API_KEY }
+            })
+              .then(function(r2) { return r2.json(); })
+              .then(function(d2) {
+                if (d2 && d2.documents && d2.documents.length > 0) {
+                  resolve({ lat: parseFloat(d2.documents[0].y), lng: parseFloat(d2.documents[0].x) });
+                } else {
+                  resolve(null);
+                }
+              })
+              .catch(function() { resolve(null); });
+          }
+        })
+        .catch(function() { resolve(null); });
+    });
   }
 
   function getOrderBatteryList(o) {
@@ -2377,7 +2412,6 @@ const FIREBASE_CONFIG = {
       if (existing) document.getElementById('ofAmount').value = (existing.baseAmount != null) ? (Number(existing.baseAmount) || 0) : (Number(existing.amount) || 0);
     }
 
-    // 완료된 오더 + 일반 기사 -> 메모 외 모든 입력칸 잠금
     var isMemoOnly = false;
     if (id) {
       var chk = db.orders.find(function(x) { return x.id === id; });
@@ -2429,37 +2463,54 @@ const FIREBASE_CONFIG = {
       payment: pay,
       memo: document.getElementById('ofMemo').value.trim()
     };
-    if (id) {
-      var target = db.orders.find(function(x) { return x.id === id; });
-      if (target) {
-        if (target.status === 'done' && !isAdmin()) {
-          target.memo = document.getElementById('ofMemo').value.trim();
-          showToast('메모가 수정되었습니다.');
-        } else {
-          Object.assign(target, obj);
-          showToast('오더가 수정되었습니다.');
-        }
+
+    var finishSave = function(coords) {
+      if (coords && !isNaN(coords.lat) && !isNaN(coords.lng)) {
+        obj.lat = coords.lat;
+        obj.lng = coords.lng;
       }
-    } else {
-      obj.id = 'ORD-' + Date.now().toString().slice(-4);
-      obj.status = 'wait';
-      obj.createdBy = currentUser ? currentUser.id : '';
-      obj.driverId = '';
-      obj.scrapReturned = false;
-      obj.scrapCollected = false;
-      obj.stockDeducted = false;
-      obj.createdDate = todayStr();
-      obj.createdTime = nowTimeStr();
-      obj.acceptedTime = '';
-      obj.doneTime = '';
-      obj.photos = [];
-      db.orders.unshift(obj);
-      playDispatchSound('newOrder');
-      showToast('새 오더가 등록되었습니다.');
+      if (id) {
+        var target = db.orders.find(function(x) { return x.id === id; });
+        if (target) {
+          if (target.status === 'done' && !isAdmin()) {
+            target.memo = document.getElementById('ofMemo').value.trim();
+            showToast('메모가 수정되었습니다.');
+          } else {
+            Object.assign(target, obj);
+            showToast('오더가 수정되었습니다.');
+          }
+        }
+      } else {
+        obj.id = 'ORD-' + Date.now().toString().slice(-4);
+        obj.status = 'wait';
+        obj.createdBy = currentUser ? currentUser.id : '';
+        obj.driverId = '';
+        obj.scrapReturned = false;
+        obj.scrapCollected = false;
+        obj.stockDeducted = false;
+        obj.createdDate = todayStr();
+        obj.createdTime = nowTimeStr();
+        obj.acceptedTime = '';
+        obj.doneTime = '';
+        obj.photos = [];
+        db.orders.unshift(obj);
+        playDispatchSound('newOrder');
+        showToast(coords ? '새 오더 등록 완료 (좌표 변환 성공)' : '새 오더가 등록되었습니다.');
+      }
+      saveDB();
+      closeModal('orderModal');
+      renderAll();
+    };
+
+    if (id) {
+      var chk = db.orders.find(function(x) { return x.id === id; });
+      if (chk && chk.status === 'done' && !isAdmin()) {
+        finishSave(null);
+        return;
+      }
     }
-    saveDB();
-    closeModal('orderModal');
-    renderAll();
+
+    geocodeAddress(fullAddr).then(finishSave);
   };
 
   window.deleteOrder = function(id) {
@@ -2523,7 +2574,11 @@ const FIREBASE_CONFIG = {
     copyText(o.address);
     var enc = encodeURIComponent(o.address);
     document.getElementById('naviTmapLink').href = 'tmap://search?name=' + enc;
-    document.getElementById('naviKakaoLink').href = 'kakaonavi://navigate?name=' + enc;
+    if (o.lat != null && o.lng != null) {
+      document.getElementById('naviKakaoLink').href = 'kakaomap://route?ep=' + o.lat + ',' + o.lng + '&by=CAR';
+    } else {
+      document.getElementById('naviKakaoLink').href = 'kakaomap://search?q=' + enc;
+    }
     document.getElementById('naviNaverLink').href = 'nmap://search?query=' + enc;
     document.getElementById('naviModal').classList.remove('hidden');
     pushModalHistory('naviModal');
