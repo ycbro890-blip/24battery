@@ -943,6 +943,13 @@
         </div>
       </div>
 
+      <div id="ccCardArea" class="bank-box hidden" style="margin-top:-4px; margin-bottom:12px; background:#fef3c7; border-color:#fcd34d;">
+        <div class="bank-txt" style="color:#92400e;">💳 카드 결제 (+10% 부가세 자동 반영)</div>
+        <div class="bank-btns">
+          <a id="ccCardAppLink" href="#" class="btn btn-amber btn-sm" style="grid-column:1 / -1;" onclick="openCardApp(event)">💳 카드 결제 앱 실행하기</a>
+        </div>
+      </div>
+
       <div class="form-group">
         <label class="form-label">최종 결제 금액 (원) *</label>
         <input id="ccAmount" class="form-control" type="number" required oninput="updateCcSmsLink()">
@@ -1329,7 +1336,7 @@ const FIREBASE_CONFIG = {
     if (!('Notification' in window)) {
       updatePushStatusText();
       showPopupNotification('빳데리쟁이 알림 허용', '앱 내 상단 팝업 알림이 활성화되었습니다.');
-      showToast('앱 내 팝업 알림이 활성화되었습니다.');
+      showToast('앱 내 상단 팝업 알림이 활성화되었습니다.');
       return;
     }
     Notification.requestPermission().then(function(perm) {
@@ -1753,7 +1760,7 @@ const FIREBASE_CONFIG = {
                 }
                 if (newPendingUser && currentUser) {
                   playDispatchSound('signupReq');
-                  // showPopupNotification('👷 기사 가입 승인 요청', newPendingUser.name + ' (' + newPendingUser.phone + ')님이 가입을 신청했습니다.');
+                  showPopupNotification('👷 기사 가입 승인 요청', newPendingUser.name + ' (' + newPendingUser.phone + ')님이 가입을 신청했습니다.');
                   showToast('👷 [' + newPendingUser.name + '] 기사 가입 승인 요청이 도착했습니다!');
                 }
               }
@@ -1896,7 +1903,6 @@ const FIREBASE_CONFIG = {
   window.autoHyphenAccount = function(el) {
     var bank = (document.getElementById('suBankName') || {}).value || '';
     var nums = el.value.replace(/[^0-9]/g, '').slice(0, 14);
-    // 은행별 계좌번호 하이픈 패턴 (각 자리수 배열)
     var patterns = {
       'KB국민': [6, 2, 6],
       '신한': [3, 3, 6],
@@ -1952,7 +1958,6 @@ const FIREBASE_CONFIG = {
       return;
     }
     currentUser = user;
-    // 현재 로그인 세션 저장 (자동 로그인 체크 시 영구 유지, 미체크 시에도 카메라 복귀 대비 sessionStorage에 유지)
     sessionStorage.setItem(SESSION_KEY, JSON.stringify({ id: user.id }));
     if (auto) {
       localStorage.setItem(SESSION_KEY, JSON.stringify({ id: user.id }));
@@ -2010,7 +2015,6 @@ const FIREBASE_CONFIG = {
       ? '관리자'
       : '기사 · ' + currentUser.name;
 
-    // 역할 및 부여된 권한별 메뉴/버튼 노출 제어
     var adminEls = document.querySelectorAll('.admin-only');
     adminEls.forEach(function(el) {
       var tabAttr = el.getAttribute('data-tab');
@@ -2237,8 +2241,7 @@ const FIREBASE_CONFIG = {
     saveDB();
     renderAll();
     playDispatchSound('accept');
-    // showPopupNotification('🚗 배차 수락', (o.vehicle || '') + ' · ' + (currentUser ? currentUser.name : '') + ' 기사가 수락했습니다.');
-    // 수락 즉시 휴대폰 위치 권한 요청 및 GPS 추적 시작
+    showPopupNotification('🚗 배차 수락', (o.vehicle || '') + ' · ' + (currentUser ? currentUser.name : '') + ' 기사가 수락했습니다.');
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         function() { updateGpsWatchState(); },
@@ -2267,7 +2270,6 @@ const FIREBASE_CONFIG = {
     if (!o) return;
     try { sessionStorage.setItem('active_complete_order_id', id); } catch (e) {}
     pendingCompletePhotos = [];
-    // 카드 결제 10%가 이미 붙어 있는 오더면 원금(baseAmount)을 기준으로 시작
     ccBaseAmount = (o.baseAmount != null) ? (Number(o.baseAmount) || 0) : (Number(o.amount) || 0);
     ccCurrentScrapFee = Number(o.scrapFee) || 0;
     document.getElementById('ccOrderId').value = o.id;
@@ -2312,13 +2314,22 @@ const FIREBASE_CONFIG = {
   window.toggleCcBankArea = function() {
     var pay = document.getElementById('ccPayment').value;
     var area = document.getElementById('ccBankArea');
-    if (!area) return;
+    var cardArea = document.getElementById('ccCardArea');
     var isBank = pay === '계좌이체';
-    area.classList.toggle('hidden', !isBank);
+    var isCard = pay === '카드';
+    if (area) area.classList.toggle('hidden', !isBank);
+    if (cardArea) cardArea.classList.toggle('hidden', !isCard);
     document.getElementById('ccAmount').value = calcCcFinalAmount();
     if (isBank) {
       updateCcSmsLink();
     }
+  };
+
+  window.openCardApp = function(e) {
+    if (e) e.preventDefault();
+    var finalAmt = Number(document.getElementById('ccAmount').value) || 0;
+    copyText(String(finalAmt));
+    showToast('결제 금액(' + fmtWon(finalAmt) + ')이 복사되었습니다. 카드 결제 앱을 실행해 주세요.');
   };
 
   window.updateCcSmsLink = function() {
@@ -2365,7 +2376,6 @@ const FIREBASE_CONFIG = {
     var canEdit = hasPerm('editPrice');
     var disAttr = canEdit ? '' : ' disabled style="background:#f8fafc; color:#475569;"';
 
-    // 1. 상단 긴급 점프 단가표 렌더링
     var jumpWrap = document.getElementById('jumpPriceSummaryList');
     if (jumpWrap) {
       var jList = db.jumpItems || [];
@@ -2383,7 +2393,6 @@ const FIREBASE_CONFIG = {
       }
     }
 
-    // 2. 규격 선택 드롭다운 옵션 갱신
     var sel = document.getElementById('priceSpecFilter');
     if (sel) {
       sel.innerHTML = '<option value="">전체 규격 보기</option>' +
@@ -2392,7 +2401,6 @@ const FIREBASE_CONFIG = {
         }).join('');
     }
 
-    // 3. 규격별 단가표 카드 렌더링 (선택 항목 강조 색상 적용)
     var html = SPECS.map(function(spec) {
       var p = db.prices[spec] || { buyPrice: 0, depositPrice: 0, sellPrice: 0 };
       var margin = (Number(p.sellPrice) || 0) - (Number(p.depositPrice) || 0);
@@ -2424,7 +2432,6 @@ const FIREBASE_CONFIG = {
     var margin = (Number(p.sellPrice) || 0) - (Number(p.depositPrice) || 0);
     var badge = document.getElementById('marginBadge-' + spec);
     if (badge) badge.textContent = '마진 ' + fmtWon(margin);
-    // 입력할 때마다 Firestore 동기화/리렌더로 커서가 튕기는 현상 방지 (0.6초 디바운스 저장)
     clearTimeout(priceSaveTimer);
     priceSaveTimer = setTimeout(function() {
       saveDB();
@@ -2534,7 +2541,6 @@ const FIREBASE_CONFIG = {
     }
     document.getElementById('calFilterInfo').textContent = infoParts.join(' · ');
 
-    // 완료 오더 집계 (기사 모드는 본인 완료 건만)
     var doneOrders = db.orders.filter(function(o) {
       if (o.status !== 'done') return false;
       if (calSelectedDate && o.createdDate !== calSelectedDate) return false;
@@ -2548,7 +2554,6 @@ const FIREBASE_CONFIG = {
     document.getElementById('sumSales').textContent = fmtWon(sumSales);
     document.getElementById('sumMargin').textContent = fmtWon(sumMargin);
 
-    // 기사별 완료 실적 (선택된 날짜 연동)
     var drivers = db.users.filter(function(u) {
       return u.role === 'driver' && (isAdmin() || u.id === currentUser.id);
     });
@@ -2572,7 +2577,6 @@ const FIREBASE_CONFIG = {
     }).join('');
     document.getElementById('driverStatsList').innerHTML = drvStatsHtml || '<div class="muted">표시할 기사 실적이 없습니다.</div>';
 
-    // 하단 오더 목록: 관리자가 기사를 선택하면 해당 기사의 수락(go/work) + 완료(done) 전체 표시
     var listOrders = [];
     if (isAdmin() && calSelectedDriverId) {
       var targetDrv = getUserById(calSelectedDriverId);
@@ -2607,7 +2611,6 @@ const FIREBASE_CONFIG = {
       }).join('');
     }
 
-    // 찍어둔 사진 목록 갤러리
     var photos = [];
     listOrders.forEach(function(o) {
       (o.photos || []).forEach(function(p) {
@@ -2778,7 +2781,6 @@ const FIREBASE_CONFIG = {
       box.innerHTML = '<div class="card" style="text-align:center; color:#64748b; padding:24px;">가입된 기사가 없습니다.</div>';
       return;
     }
-    // 승인 대기(pending) 기사를 상단에 먼저 표시
     drivers.sort(function(a, b) {
       if (a.status === 'pending' && b.status !== 'pending') return -1;
       if (a.status !== 'pending' && b.status === 'pending') return 1;
@@ -2899,7 +2901,6 @@ const FIREBASE_CONFIG = {
     var oldId = currentUser.id;
     currentUser.id = newId;
     currentUser.pw = newPw;
-    // 기존에 관리자 아이디로 배정된 오더가 있다면 새 아이디로 동기화
     if (oldId !== newId) {
       db.orders.forEach(function(o) {
         if (o.driverId === oldId) o.driverId = newId;
@@ -3163,7 +3164,7 @@ const FIREBASE_CONFIG = {
     renderAll();
     updateGpsWatchState();
     playDispatchSound('complete');
-    // showPopupNotification('✅ 오더 완료', (o.vehicle || '') + ' · ' + fmtWon(o.amount));
+    showPopupNotification('✅ 오더 완료', (o.vehicle || '') + ' · ' + fmtWon(o.amount));
     showToast('오더가 완료 처리되었습니다.');
   };
 
@@ -3229,7 +3230,7 @@ const FIREBASE_CONFIG = {
     closeModal('scrapReturnModal');
     renderAll();
     playDispatchSound('scrapReturn');
-    // showPopupNotification('🔋 배터리 반납 완료', (o.vehicle || '') + ' 폐배터리 입고 반납이 완료되었습니다.');
+    showPopupNotification('🔋 배터리 반납 완료', (o.vehicle || '') + ' 폐배터리 입고 반납이 완료되었습니다.');
     showToast('폐배터리 사무실 입고 및 반납 완료 처리되었습니다.');
   };
 
