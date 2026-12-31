@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -15,6 +14,7 @@
 <!-- Firebase JS SDK (Compat v10.x) -->
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 <script>
   // 단일 HTML 파일용 동적 PWA Web App Manifest 주입
   (function() {
@@ -1187,6 +1187,38 @@ const FIREBASE_CONFIG = {
     } catch (e) { return true; }
   })();
   var swRegistration = null;
+  var FCM_VAPID_KEY = "BOCj_U6kXmwAR-cApG1mEws2QtxlP5bld65ixIDcSlm88eWLMBcrQGfTuf8BxS9z39hfKWCIuCzq7PQbiJEpClQ";
+  var fcmMessaging = null;
+
+  function initFcmPushToken() {
+    if (!('serviceWorker' in navigator) || !('Notification' in window)) return;
+    if (typeof firebase === 'undefined' || !firebase.messaging) return;
+    if (Notification.permission !== 'granted') return;
+
+    try {
+      if (!firebase.apps || !firebase.apps.length) {
+        firebase.initializeApp(FIREBASE_CONFIG);
+      }
+      fcmMessaging = firebase.messaging();
+      navigator.serviceWorker.register('./firebase-messaging-sw.js').then(function(reg) {
+        swRegistration = reg;
+        return fcmMessaging.getToken({
+          vapidKey: FCM_VAPID_KEY,
+          serviceWorkerRegistration: reg
+        });
+      }).then(function(token) {
+        if (token && firestoreDb && currentUser) {
+          firestoreDb.collection('fcmTokens').doc(currentUser.id).set({
+            userId: currentUser.id,
+            name: currentUser.name || '',
+            role: currentUser.role || 'driver',
+            token: token,
+            updatedAt: Date.now()
+          }).catch(function() {});
+        }
+      }).catch(function() {});
+    } catch (e) {}
+  }
 
   // 단일 HTML 파일용 동적 Service Worker 등록 (상단바 시스템 알림용)
   function initNotificationServiceWorker() {
@@ -1303,6 +1335,7 @@ const FIREBASE_CONFIG = {
     Notification.requestPermission().then(function(perm) {
       updatePushStatusText();
       if (perm === 'granted') {
+        initFcmPushToken();
         showPopupNotification('빳데리쟁이 알림 설정 완료', '이제 배차 및 가입 요청 시 팝업 알림이 표시됩니다.');
         showToast('팝업 알림이 활성화되었습니다.');
       } else {
@@ -1997,6 +2030,7 @@ const FIREBASE_CONFIG = {
     switchTab(currentTab);
     renderAll();
     updateGpsWatchState();
+    initFcmPushToken();
   }
 
   /* ==================== 탭 전환 ==================== */
@@ -3446,4 +3480,3 @@ const FIREBASE_CONFIG = {
 </script>
 </body>
 </html>
-```
