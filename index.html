@@ -1374,27 +1374,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   var fcmMessaging = null;
   var fcmMessageBound = false;
 
-  function fetchWithRetry(url, payloadObj, retryLeft) {
-    var bodyStr = JSON.stringify(payloadObj);
-    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    var timer = controller ? setTimeout(function() { controller.abort(); }, 6000) : null;
-    return fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-      body: bodyStr,
-      keepalive: true,
-      signal: controller ? controller.signal : undefined
-    }).finally(function() {
-      if (timer) clearTimeout(timer);
-    }).catch(function(err) {
-      if (retryLeft > 0) {
-        return new Promise(function(resolve) { setTimeout(resolve, 600); })
-          .then(function() { return fetchWithRetry(url, payloadObj, retryLeft - 1); });
-      }
-      throw err;
-    });
-  }
-
+  // 안정 복구된 enqueueServerPush (pushQueue.add + 단순 fetch)
   function enqueueServerPush(eventKey, title, body, targetTab, orderId, targetRole) {
     var payload = {
       eventKey: eventKey || 'newOrder',
@@ -1408,16 +1388,21 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       sent: false
     };
 
-    // 1) 즉시 서버 푸시 엔드포인트 호출 (Firestore 대기 없이 최단 경로)
-    fetchWithRetry(PUSH_DISPATCH_URL, Object.assign({ direct: true }, payload), 1).catch(function() {});
-
-    // 2) 감사/백업용 pushQueue 기록 (서버 트리거가 연결된 경우에도 중복 방지 키 포함)
     if (firestoreDb) {
-      var queueId = (orderId || 'evt') + '_' + eventKey + '_' + Date.now().toString(36);
-      firestoreDb.collection('pushQueue').doc(queueId).set(payload, { merge: true }).catch(function(e) {
+      firestoreDb.collection('pushQueue').add(payload).catch(function(e) {
         console.warn('pushQueue write error:', e);
       });
     }
+
+    fetch(PUSH_DISPATCH_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+      body: JSON.stringify(payload)
+    }).then(function(res) {
+      console.log('push status:', res.status);
+    }).catch(function(e) {
+      console.warn('push fetch error:', e);
+    });
   }
 
   function clearPushNotifications() {
