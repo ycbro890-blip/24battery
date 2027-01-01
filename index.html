@@ -1050,9 +1050,8 @@
           <div style="font-size:13px; font-weight:800; color:#1e3a8a;">📲 백그라운드 팝업 알림 (카톡 스타일)</div>
           <div class="muted" id="pushStatusText" style="color:#334155;">기본으로 켜져 있습니다. 여러 알림이 오면 하나로 접혀 목록으로 표시됩니다.</div>
         </div>
-        <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary btn-sm" onclick="requestPopupNotificationPermission()">알림 허용/갱신</button>
-          <button type="button" class="btn btn-emerald btn-sm" onclick="runPushDiagnostics()">진단/테스트</button>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="requestPopupNotificationPermission()">알림 허용</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="disablePopupNotification()">알림 해제</button>
         </div>
       </div>
@@ -1152,12 +1151,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   var DEVICE_ID_KEY = 'battery_jaengi_device_id_v1';
   var AUTO_ARRIVE_RADIUS_M = 200;
   var BRANDS = ['한국', '쏠라이트'];
-  var SPECS = [
-    'MF 40', 'MF 60', 'MF 80', 'MF 90', 'MF 100',
-    'DIN 44', 'DIN 54', 'DIN 62', 'DIN 74', 'DIN80',
-    'AGM70',
-    '대형 140', '대형 150', '대형 170', '대형 200', '대형 250'
-  ];
+  var SPECS = ['MF 40', 'MF 60', 'MF 80', 'MF 90', 'MF 100', '대형 140', '대형 150', '대형 170', '대형 200', '대형 250', 'DIN80', 'AGM70'];
   var currentUser = null;
   var currentTab = 'orders';
   var orderFilter = 'all';
@@ -1179,7 +1173,6 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   var ccCurrentBank = '';
   var orderBatteryItems = [];
   var modalHistoryStack = [];
-  var lastFcmToken = '';
 
   function getPushDeviceId() {
     var id = '';
@@ -1200,7 +1193,6 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     if (fcmMessaging && fcmMessaging.deleteToken) {
       fcmMessaging.deleteToken().catch(function() {});
     }
-    lastFcmToken = '';
   }
 
   function normalizeSpecName(raw) {
@@ -1215,44 +1207,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       var mCap = Number(mf[1]);
       if ([40, 60, 80, 90, 100].indexOf(mCap) !== -1) return 'MF ' + mCap;
     }
-    var din = s.match(/^DIN\s*(\d{2,3})\s*[LRlr,\s]*$/i);
-    if (din) {
-      var dCap = Number(din[1]);
-      if (dCap === 80) return 'DIN80';
-      return 'DIN ' + dCap;
-    }
     return s;
-  }
-
-  function isKoreanOnlySpec(spec) {
-    var s = String(spec || '').trim();
-    if (!s) return false;
-    return /^[가-힣ㄱ-ㅎㅏ-ㅣ\s]+$/.test(s);
-  }
-
-  // MF → DIN → AGM → 대형 → 기타 → 한글 순 정렬
-  function getSpecSortRank(spec) {
-    var s = String(spec || '').trim().toUpperCase();
-    var mf = s.match(/^MF\s*(\d+)/);
-    if (mf) return [1, Number(mf[1]), s];
-    var din = s.match(/^DIN\s*(\d+)/);
-    if (din) return [2, Number(din[1]), s];
-    var agm = s.match(/^AGM\s*(\d+)/);
-    if (agm) return [3, Number(agm[1]), s];
-    var heavy = s.match(/^대형\s*(\d+)/);
-    if (heavy) return [4, Number(heavy[1]), s];
-    if (isKoreanOnlySpec(s)) return [6, 0, s];
-    return [5, 0, s];
-  }
-
-  function sortBatterySpecs(list) {
-    return (list || []).slice().sort(function(a, b) {
-      var ra = getSpecSortRank(a);
-      var rb = getSpecSortRank(b);
-      if (ra[0] !== rb[0]) return ra[0] - rb[0];
-      if (ra[1] !== rb[1]) return ra[1] - rb[1];
-      return String(ra[2]).localeCompare(String(rb[2]), 'ko');
-    });
   }
 
   function migratePrimaryAdminFlag() {
@@ -1293,11 +1248,11 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     }
     if (Array.isArray(db.specs)) {
       var seen = {};
-      db.specs = sortBatterySpecs(db.specs.map(normalizeSpecName).filter(function(s) {
+      db.specs = db.specs.map(normalizeSpecName).filter(function(s) {
         if (!s || seen[s]) return false;
         seen[s] = true;
         return true;
-      }));
+      });
     }
   }
 
@@ -1374,9 +1329,9 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   var fcmMessaging = null;
   var fcmMessageBound = false;
 
-  // 안정 복구된 enqueueServerPush (pushQueue.add + 단순 fetch)
   function enqueueServerPush(eventKey, title, body, targetTab, orderId, targetRole) {
-    var payload = {
+    if (!firestoreDb) return;
+    firestoreDb.collection('pushQueue').add({
       eventKey: eventKey || 'newOrder',
       title: title,
       body: body,
@@ -1386,23 +1341,13 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       senderId: currentUser ? currentUser.id : '',
       createdAt: Date.now(),
       sent: false
-    };
-
-    if (firestoreDb) {
-      firestoreDb.collection('pushQueue').add(payload).catch(function(e) {
-        console.warn('pushQueue write error:', e);
+    }).then(function(ref) {
+      return fetch(PUSH_DISPATCH_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+        body: JSON.stringify({ docId: ref.id })
       });
-    }
-
-    fetch(PUSH_DISPATCH_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-      body: JSON.stringify(payload)
-    }).then(function(res) {
-      console.log('push status:', res.status);
-    }).catch(function(e) {
-      console.warn('push fetch error:', e);
-    });
+    }).catch(function(e) { console.warn('push dispatch error:', e); });
   }
 
   function clearPushNotifications() {
@@ -1417,21 +1362,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   }
   window.addEventListener('load', clearPushNotifications);
 
-  function saveFcmTokenDoc(token) {
-    if (!token || !firestoreDb || !currentUser) return;
-    var deviceId = getPushDeviceId();
-    var docKey = currentUser.id + '__' + deviceId;
-    firestoreDb.collection('fcmTokens').doc(docKey).set({
-      userId: currentUser.id,
-      deviceId: deviceId,
-      name: currentUser.name || '',
-      role: currentUser.role || 'driver',
-      token: token,
-      updatedAt: Date.now()
-    }, { merge: true }).catch(function() {});
-  }
-
-  function initFcmPushToken(forceRefresh) {
+  function initFcmPushToken() {
     if (!currentUser) return;
     if (!('serviceWorker' in navigator) || !('Notification' in window)) return;
     if (typeof firebase === 'undefined' || !firebase.messaging) return;
@@ -1446,30 +1377,34 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
           if (!currentUser) return;
           var n = (payload && payload.notification) || {};
           var d = (payload && payload.data) || {};
-          var targetRole = d.targetRole || 'all';
-          if (targetRole === 'admin' && !isAdmin()) return;
           showAppNotification(
             d.title || n.title || '⚡ 빳데리쟁이 알림',
             d.body || n.body || '',
             d.targetTab || 'orders',
             d.orderId || '',
             d.eventKey || 'newOrder',
-            true
+            false
           );
         });
       }
 
-      navigator.serviceWorker.register('./firebase-messaging-sw.js', { updateViaCache: 'none' }).then(function(reg) {
-        swRegistration = reg;
-        if (forceRefresh && reg.update) reg.update().catch(function() {});
+      navigator.serviceWorker.register('./firebase-messaging-sw.js').then(function() {
         return navigator.serviceWorker.ready;
       }).then(function(reg) {
         swRegistration = reg;
         return fcmMessaging.getToken({ vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: reg });
       }).then(function(token) {
-        if (token) {
-          lastFcmToken = token;
-          saveFcmTokenDoc(token);
+        if (token && firestoreDb && currentUser) {
+          var deviceId = getPushDeviceId();
+          var docKey = currentUser.id + '__' + deviceId;
+          firestoreDb.collection('fcmTokens').doc(docKey).set({
+            userId: currentUser.id,
+            deviceId: deviceId,
+            name: currentUser.name || '',
+            role: currentUser.role || 'driver',
+            token: token,
+            updatedAt: Date.now()
+          }, { merge: true }).catch(function() {});
         }
       }).catch(function(e) { console.warn('FCM token error:', e); });
     } catch (e) {}
@@ -1477,7 +1412,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
 
   function initNotificationServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('./firebase-messaging-sw.js', { updateViaCache: 'none' }).then(function(reg) {
+    navigator.serviceWorker.register('./firebase-messaging-sw.js').then(function(reg) {
       swRegistration = reg;
       clearPushNotifications();
     }).catch(function() {});
@@ -1536,9 +1471,8 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     var canSpec = hasPerm('editPrice') || hasPerm('editInv');
     var specBox = document.getElementById('jumpSpecList');
     if (!specBox) return;
-    var list = sortBatterySpecs(db.specs || []);
-    specBox.innerHTML = list.length ? list.map(function(spec) {
-      var idx = db.specs.indexOf(spec);
+    var list = db.specs || [];
+    specBox.innerHTML = list.length ? list.map(function(spec, idx) {
       return '<div class="catalog-row">' +
         '<span style="flex:1; font-size:13px; font-weight:800; color:var(--navy);">' + esc(spec) + '</span>' +
         (canSpec
@@ -1551,7 +1485,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
 
   window.addSettingsSpec = function() {
     if (!hasPerm('editPrice') && !hasPerm('editInv')) { showToast('규격 추가 권한이 필요합니다.'); return; }
-    openInvInputModal('오더 규격 추가', '새 규격명 (예: DIN 62, MF 120, 한글품목)', '', 'DIN 62', function(name) {
+    openInvInputModal('오더 규격 추가', '새 규격명 (예: MF 120, AGM90)', '', 'MF 120', function(name) {
       syncInvMeta();
       var nk = normalizeSpecName(name);
       if (!nk) return;
@@ -1576,7 +1510,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       if (!nk || nk === oldSpec) return;
       db.specs[idx] = nk;
       var seen = {};
-      db.specs = sortBatterySpecs(db.specs.filter(function(s) { if (seen[s]) return false; seen[s] = true; return true; }));
+      db.specs = db.specs.filter(function(s) { if (seen[s]) return false; seen[s] = true; return true; });
       if (db.prices[oldSpec] && !db.prices[nk]) { db.prices[nk] = db.prices[oldSpec]; delete db.prices[oldSpec]; }
       db.brands.forEach(function(b) {
         if (!db.inventory[b]) db.inventory[b] = {};
@@ -1607,9 +1541,8 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   function updatePushStatusText() {
     var el = document.getElementById('pushStatusText');
     if (!el) return;
-    var tokState = lastFcmToken ? '토큰등록됨' : '토큰미확인';
     if (!popupNotifyEnabled) {
-      el.textContent = '🔕 팝업 알림이 해제되어 있습니다. [알림 허용/갱신]을 누르면 다시 켜집니다.';
+      el.textContent = '🔕 팝업 알림이 해제되어 있습니다. [알림 허용]을 누르면 다시 켜집니다.';
       el.style.color = '#64748b';
       return;
     }
@@ -1617,13 +1550,13 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       el.textContent = '✅ 앱 내 상단 팝업 알림이 켜져 있습니다.';
       el.style.color = '#047857';
     } else if (Notification.permission === 'granted') {
-      el.textContent = '✅ 팝업 알림 허용됨 (' + tokState + ')';
+      el.textContent = '✅ 팝업 알림이 허용되어 있습니다.';
       el.style.color = '#047857';
     } else if (Notification.permission === 'denied') {
       el.textContent = '⚠️ 시스템 알림이 차단됨. 브라우저 설정에서 허용해 주세요.';
       el.style.color = '#b91c1c';
     } else {
-      el.textContent = '✅ 앱 내 상단 팝업 알림이 기본 켜짐 상태입니다. (' + tokState + ')';
+      el.textContent = '✅ 앱 내 상단 팝업 알림이 기본 켜짐 상태입니다.';
       el.style.color = '#047857';
     }
   }
@@ -1633,14 +1566,9 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     if (!('Notification' in window)) { updatePushStatusText(); showToast('앱 내 상단 팝업 알림이 활성화되었습니다.'); return; }
     Notification.requestPermission().then(function(perm) {
       updatePushStatusText();
-      if (perm === 'granted') { initFcmPushToken(true); showToast('팝업 알림 및 푸시 토큰이 갱신되었습니다.'); }
+      if (perm === 'granted') { initFcmPushToken(); showToast('팝업 알림이 활성화되었습니다.'); }
       else showToast('시스템 알림 권한은 거부되었으나 앱 내 팝업은 유지됩니다.');
     }).catch(function() { updatePushStatusText(); });
-  };
-  window.runPushDiagnostics = function() {
-    initFcmPushToken(true);
-    updatePushStatusText();
-    showAppNotification('🔔 알림 진단 테스트', '권한: ' + (typeof Notification !== 'undefined' ? Notification.permission : 'N/A') + ' · ' + (lastFcmToken ? 'FCM토큰 OK' : '토큰 대기'), 'orders', '', 'newOrder', true);
   };
   window.disablePopupNotification = function() {
     popupNotifyEnabled = false;
@@ -1792,11 +1720,9 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     var list = getOrderBatteryList(o);
     if (!list.length) return '-';
     return list.map(function(b) {
-      var num = normalizeSpecName(b.num || splitSpecAndSide(b.spec).num);
-      var qty = Number(b.qty) || 1;
-      if (isKoreanOnlySpec(num)) return num + ' ' + qty + '개';
       var side = (b.side === 'R' || b.side === 'L') ? b.side : splitSpecAndSide(b.spec).side;
-      return num + side + ' ' + qty + '개';
+      var num = normalizeSpecName(b.num || splitSpecAndSide(b.spec).num);
+      return num + side + ' ' + (Number(b.qty) || 1) + '개';
     }).join(', ');
   }
   function formatOrderNotifyBody(o) {
@@ -1891,16 +1817,14 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     if (Array.isArray(o.batteries) && o.batteries.length) {
       return o.batteries.map(function(b) {
         var parsed = splitSpecAndSide(b.spec);
+        var side = (b.side === 'L' || b.side === 'R') ? b.side : parsed.side;
         var num = normalizeSpecName(b.num || parsed.num);
-        var isKo = isKoreanOnlySpec(num);
-        var side = isKo ? '' : ((b.side === 'L' || b.side === 'R') ? b.side : parsed.side);
-        return { spec: isKo ? num : (num + side), num: num, side: side, qty: Math.max(1, Number(b.qty) || 1) };
+        return { spec: num + side, num: num, side: side, qty: Math.max(1, Number(b.qty) || 1) };
       });
     }
     if (o.spec) {
       var p = splitSpecAndSide(o.spec);
-      var isKo = isKoreanOnlySpec(p.num);
-      return [{ spec: isKo ? p.num : (p.num + p.side), num: p.num, side: isKo ? '' : p.side, qty: 1 }];
+      return [{ spec: p.num + p.side, num: p.num, side: p.side, qty: 1 }];
     }
     return [];
   }
@@ -1913,8 +1837,8 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
         { id: 'lee', pw: '1234', name: '이영희', phone: '010-9876-5432', role: 'driver', status: 'approved', bank: '국민 456-78-901234 (예금주: 이영희)' }
       ],
       inventory: {
-        '한국': { 'MF 40': 6, 'MF 60': 10, 'MF 80': 8, 'MF 90': 7, 'MF 100': 5, 'DIN 44': 0, 'DIN 54': 0, 'DIN 62': 0, 'DIN 74': 0, 'DIN80': 4, 'AGM70': 3, '대형 140': 0, '대형 150': 0, '대형 170': 0, '대형 200': 0, '대형 250': 0 },
-        '쏠라이트': { 'MF 40': 5, 'MF 60': 9, 'MF 80': 7, 'MF 90': 6, 'MF 100': 4, 'DIN 44': 0, 'DIN 54': 0, 'DIN 62': 0, 'DIN 74': 0, 'DIN80': 3, 'AGM70': 2, '대형 140': 0, '대형 150': 0, '대형 170': 0, '대형 200': 0, '대형 250': 0 }
+        '한국': { 'MF 40': 6, 'MF 60': 10, 'MF 80': 8, 'MF 90': 7, 'MF 100': 5, '대형 140': 0, '대형 150': 0, '대형 170': 0, '대형 200': 0, '대형 250': 0, 'DIN80': 4, 'AGM70': 3 },
+        '쏠라이트': { 'MF 40': 5, 'MF 60': 9, 'MF 80': 7, 'MF 90': 6, 'MF 100': 4, '대형 140': 0, '대형 150': 0, '대형 170': 0, '대형 200': 0, '대형 250': 0, 'DIN80': 3, 'AGM70': 2 }
       },
       prices: {
         'MF 40': { buyPrice: 45000, depositPrice: 55000, sellPrice: 80000 },
@@ -1922,17 +1846,13 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
         'MF 80': { buyPrice: 63000, depositPrice: 78000, sellPrice: 115000 },
         'MF 90': { buyPrice: 72000, depositPrice: 88000, sellPrice: 130000 },
         'MF 100': { buyPrice: 80000, depositPrice: 98000, sellPrice: 145000 },
-        'DIN 44': { buyPrice: 0, depositPrice: 0, sellPrice: 0 },
-        'DIN 54': { buyPrice: 0, depositPrice: 0, sellPrice: 0 },
-        'DIN 62': { buyPrice: 0, depositPrice: 0, sellPrice: 0 },
-        'DIN 74': { buyPrice: 0, depositPrice: 0, sellPrice: 0 },
-        'DIN80': { buyPrice: 92000, depositPrice: 112000, sellPrice: 165000 },
-        'AGM70': { buyPrice: 125000, depositPrice: 150000, sellPrice: 220000 },
         '대형 140': { buyPrice: 0, depositPrice: 0, sellPrice: 0 },
         '대형 150': { buyPrice: 0, depositPrice: 0, sellPrice: 0 },
         '대형 170': { buyPrice: 0, depositPrice: 0, sellPrice: 0 },
         '대형 200': { buyPrice: 0, depositPrice: 0, sellPrice: 0 },
-        '대형 250': { buyPrice: 0, depositPrice: 0, sellPrice: 0 }
+        '대형 250': { buyPrice: 0, depositPrice: 0, sellPrice: 0 },
+        'DIN80': { buyPrice: 92000, depositPrice: 112000, sellPrice: 165000 },
+        'AGM70': { buyPrice: 125000, depositPrice: 150000, sellPrice: 220000 }
       },
       jumpSettings: { '12V': 30000, '24V': 50000, 'heavy': 80000, 'night': 20000 },
       orders: []
@@ -2092,7 +2012,6 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
         { label: '대형 (MF 100 / 대형 / DIN / AGM)', price: 25000 }
       ];
     }
-    db.specs = sortBatterySpecs(db.specs);
     SPECS = db.specs;
     BRANDS = db.brands;
   }
@@ -2242,7 +2161,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     renderAll();
     updateGpsWatchState();
     checkAutoArrivalOnResume();
-    initFcmPushToken(false);
+    initFcmPushToken();
     clearPushNotifications();
   }
   window.switchTab = function(tab) {
@@ -2308,13 +2227,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 });
     } catch (e) {}
   }
-  document.addEventListener('visibilitychange', function() {
-    if (document.visibilityState === 'visible') {
-      clearPushNotifications();
-      checkAutoArrivalOnResume();
-      if (currentUser) initFcmPushToken(false);
-    }
-  });
+  document.addEventListener('visibilitychange', function() { if (document.visibilityState === 'visible') { clearPushNotifications(); checkAutoArrivalOnResume(); } });
   window.addEventListener('focus', function() { checkAutoArrivalOnResume(); });
   setInterval(function() { if (document.visibilityState === 'visible') checkAutoArrivalOnResume(); }, 20000);
 
@@ -2515,24 +2428,16 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       var n = normalizeSpecName(s);
       if (n && numOptions.indexOf(n) === -1) numOptions.push(n);
     });
-    numOptions = sortBatterySpecs(numOptions);
-
     box.innerHTML = orderBatteryItems.map(function(item, idx) {
       var parsed = splitSpecAndSide(item.spec);
       var curNum = normalizeSpecName(item.num || parsed.num);
-      var isKo = isKoreanOnlySpec(curNum);
-      var curSide = isKo ? '' : ((item.side === 'R' || item.side === 'L') ? item.side : parsed.side);
+      var curSide = (item.side === 'R' || item.side === 'L') ? item.side : parsed.side;
       var qtyOpts = '';
       for (var q = 1; q <= 10; q++) qtyOpts += '<option value="' + q + '"' + (Number(item.qty) === q ? ' selected' : '') + '>' + q + '개</option>';
       var numOptsHtml = numOptions.map(function(n) { return '<option value="' + esc(n) + '"' + (curNum === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
-      var sideDisabled = isKo ? ' disabled style="padding:9px 6px; background:#f1f5f9; color:#94a3b8; cursor:not-allowed;"' : ' style="padding:9px 6px;"';
       return '<div class="bat-item-row">' +
         '<select class="form-control bat-num-select" style="padding:9px 8px;" onchange="updateOrderBatteryRow(' + idx + ', \'num\', this.value)">' + numOptsHtml + '</select>' +
-        '<select class="form-control bat-side-select"' + sideDisabled + ' onchange="updateOrderBatteryRow(' + idx + ', \'side\', this.value)">' +
-          (isKo
-            ? '<option value="" selected>-</option>'
-            : '<option value="L"' + (curSide === 'L' ? ' selected' : '') + '>L</option><option value="R"' + (curSide === 'R' ? ' selected' : '') + '>R</option>') +
-        '</select>' +
+        '<select class="form-control bat-side-select" style="padding:9px 6px;" onchange="updateOrderBatteryRow(' + idx + ', \'side\', this.value)"><option value="L"' + (curSide === 'L' ? ' selected' : '') + '>L</option><option value="R"' + (curSide === 'R' ? ' selected' : '') + '>R</option></select>' +
         '<select class="form-control bat-qty-select" style="padding:9px 6px;" onchange="updateOrderBatteryRow(' + idx + ', \'qty\', this.value)">' + qtyOpts + '</select>' +
         '<button type="button" class="bat-item-del" title="삭제" onclick="removeOrderBatteryRow(' + idx + ')">✕</button>' +
       '</div>';
@@ -2547,16 +2452,8 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   window.updateOrderBatteryRow = function(idx, field, val) {
     if (!orderBatteryItems[idx]) return;
     if (field === 'qty') orderBatteryItems[idx].qty = Math.max(1, parseInt(val, 10) || 1);
-    else if (field === 'num') {
-      var nk = normalizeSpecName(val);
-      orderBatteryItems[idx].num = nk;
-      if (isKoreanOnlySpec(nk)) { orderBatteryItems[idx].side = ''; orderBatteryItems[idx].spec = nk; }
-      else { orderBatteryItems[idx].side = orderBatteryItems[idx].side || 'L'; orderBatteryItems[idx].spec = nk + orderBatteryItems[idx].side; }
-      renderOrderBatteryRows();
-    } else if (field === 'side') {
-      if (isKoreanOnlySpec(orderBatteryItems[idx].num)) { orderBatteryItems[idx].side = ''; orderBatteryItems[idx].spec = orderBatteryItems[idx].num; }
-      else { orderBatteryItems[idx].side = (val === 'R') ? 'R' : 'L'; orderBatteryItems[idx].spec = (orderBatteryItems[idx].num || 'MF 40') + orderBatteryItems[idx].side; }
-    }
+    else if (field === 'num') { orderBatteryItems[idx].num = normalizeSpecName(val); orderBatteryItems[idx].spec = orderBatteryItems[idx].num + (orderBatteryItems[idx].side || 'L'); }
+    else if (field === 'side') { orderBatteryItems[idx].side = (val === 'R') ? 'R' : 'L'; orderBatteryItems[idx].spec = (orderBatteryItems[idx].num || 'MF 40') + orderBatteryItems[idx].side; }
     autoFillBatteriesPrice();
   };
   function autoFillBatteriesPrice() {
@@ -2646,12 +2543,10 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     var id = document.getElementById('editOrderId').value, type = document.getElementById('ofType').value, pay = document.getElementById('ofPay').value;
     var baseAmt = Number(document.getElementById('ofAmount').value) || 0, finalAmt = (pay === '카드') ? Math.round(baseAmt * 1.1) : baseAmt;
     var batteries = (type === '점프 작업') ? [] : orderBatteryItems.map(function(b) {
-      var num = normalizeSpecName(b.num || splitSpecAndSide(b.spec).num);
-      var isKo = isKoreanOnlySpec(num);
-      var side = isKo ? '' : ((b.side === 'R') ? 'R' : 'L');
-      return { num: num, side: side, spec: isKo ? num : (num + side), qty: Math.max(1, Number(b.qty) || 1) };
+      var side = (b.side === 'R') ? 'R' : 'L', num = normalizeSpecName(b.num || splitSpecAndSide(b.spec).num);
+      return { num: num, side: side, spec: num + side, qty: Math.max(1, Number(b.qty) || 1) };
     });
-    var specSummary = (type === '점프 작업') ? document.getElementById('ofJumpKind').value : batteries.map(function(b) { return isKoreanOnlySpec(b.num) ? (b.num + ' ' + b.qty + '개') : (b.spec + ' ' + b.qty + '개'); }).join(', ');
+    var specSummary = (type === '점프 작업') ? document.getElementById('ofJumpKind').value : batteries.map(function(b) { return b.spec + ' ' + b.qty + '개'; }).join(', ');
     var region = document.getElementById('ofRegion').value, detailAddr = document.getElementById('ofAddress').value.trim();
     var fullAddr = detailAddr.indexOf(region) === 0 ? detailAddr : (region + ' ' + detailAddr).trim();
     var obj = { type: type, vehicle: document.getElementById('ofVehicle').value.trim(), brand: '', batteries: batteries, spec: specSummary, phone: document.getElementById('ofPhone').value.trim(), region: region, address: fullAddr, baseAmount: baseAmt, amount: finalAmt, payment: pay, memo: document.getElementById('ofMemo').value.trim() };
@@ -2849,7 +2744,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
         ? '<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">' + jList.map(function(item) { return '<div style="background:#f8fafc; border:1px solid var(--border); border-radius:9px; padding:8px 10px; display:flex; align-items:center; justify-content:space-between; gap:6px;"><span style="font-size:12px; font-weight:700; color:#334155;">' + esc(item.label) + '</span><strong style="font-size:12.5px; color:var(--blue); white-space:nowrap;">' + fmtWon(item.price) + '</strong></div>'; }).join('') + '</div>'
         : '<div class="muted">등록된 점프 단가가 없습니다.</div>';
     }
-    var priceKeys = sortBatterySpecs(Object.keys(db.prices || {}));
+    var priceKeys = Object.keys(db.prices || {});
     var sel = document.getElementById('priceSpecFilter');
     if (sel) sel.innerHTML = '<option value="">전체 규격 보기</option>' + priceKeys.map(function(spec) { return '<option value="' + esc(spec) + '"' + (highlightedPriceSpec === spec ? ' selected' : '') + '>' + esc(spec) + '</option>'; }).join('');
     document.getElementById('priceList').innerHTML = priceKeys.map(function(spec) {
@@ -2873,12 +2768,11 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   };
   window.addPriceSpec = function() {
     if (!hasPerm('editPrice')) { showToast('단가표 수정 권한이 필요합니다.'); return; }
-    openInvInputModal('규격 항목 추가', '새 배터리 규격명', '', '예: DIN 62, MF 120', function(name) {
+    openInvInputModal('규격 항목 추가', '새 배터리 규격명', '', '예: MF 120, 대형 220', function(name) {
       syncInvMeta();
       var nk = normalizeSpecName(name);
       if (!db.prices[nk]) db.prices[nk] = { buyPrice: 0, depositPrice: 0, sellPrice: 0 };
       if (db.specs.indexOf(nk) === -1) db.specs.push(nk);
-      db.specs = sortBatterySpecs(db.specs);
       saveDB(); renderPrices(); showToast('[' + nk + '] 규격이 단가표에 추가되었습니다.');
     });
   };
@@ -3072,7 +2966,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   window.toggleInvSpec = function(spec) { selectedInvSpec = (selectedInvSpec === spec) ? '' : spec; renderInventory(); };
   window.addInvSpec = function() {
     if (!hasPerm('editInv')) { showToast('재고 수정 권한이 필요합니다.'); return; }
-    openInvInputModal('재고 품목 추가', '새 배터리 규격명', '', '예: DIN 62, MF 120', function(name) {
+    openInvInputModal('재고 품목 추가', '새 배터리 규격명', '', '예: MF 120, 대형 220', function(name) {
       syncInvMeta();
       var nk = normalizeSpecName(name);
       if (db.specs.indexOf(nk) !== -1) { showToast('이미 존재하는 재고 품목입니다.'); return; }
