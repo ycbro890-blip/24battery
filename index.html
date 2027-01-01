@@ -1570,7 +1570,7 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     return region + ' · ' + vehicle + ' · ' + spec;
   }
 
-  // 상단 팝업 배너 + 시스템 알림 동시 발송 (고유 tag로 접혀서 쌓임)
+  // 상단 팝업 배너 + 시스템 알림 동시 발송 (고유 tag로 접혀서 쌓임 + 투명 배지 아이콘)
   function showAppNotification(title, body, targetTab, orderId, eventKey) {
     if (eventKey) playDispatchSound(eventKey);
     if (!popupNotifyEnabled) return;
@@ -1600,7 +1600,7 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
       swRegistration.showNotification(title, {
         body: body,
         icon: './icon-192.png',
-        badge: './icon-192.png',
+        badge: './badge-96.png',
         tag: uniqueTag,
         renotify: true,
         data: { targetTab: targetTab || 'orders', orderId: orderId || '' }
@@ -1936,7 +1936,6 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
   function saveDB() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }
     catch (e) { showToast('저장 공간이 부족할 수 있습니다.'); }
-    rememberKnownOrders();
     pushDBToFirestore();
   }
 
