@@ -1165,6 +1165,17 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     return id;
   }
 
+  function removeFcmPushToken(userId) {
+    if (firestoreDb && userId) {
+      var deviceId = getPushDeviceId();
+      var docKey = userId + '__' + deviceId;
+      firestoreDb.collection('fcmTokens').doc(docKey).delete().catch(function() {});
+    }
+    if (fcmMessaging && fcmMessaging.deleteToken) {
+      fcmMessaging.deleteToken().catch(function() {});
+    }
+  }
+
   function normalizeSpecName(raw) {
     var s = String(raw || '').trim();
     var heavy = s.match(/^대형\s*(\d{3})\s*[LRlr,\s]*$/);
@@ -1333,6 +1344,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   window.addEventListener('load', clearPushNotifications);
 
   function initFcmPushToken() {
+    if (!currentUser) return;
     if (!('serviceWorker' in navigator) || !('Notification' in window)) return;
     if (typeof firebase === 'undefined' || !firebase.messaging) return;
     if (Notification.permission !== 'granted') return;
@@ -1343,6 +1355,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       if (!fcmMessageBound && fcmMessaging.onMessage) {
         fcmMessageBound = true;
         fcmMessaging.onMessage(function(payload) {
+          if (!currentUser) return;
           var n = (payload && payload.notification) || {};
           var d = (payload && payload.data) || {};
           showAppNotification(
@@ -1468,6 +1481,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   window.disablePopupNotification = function() {
     popupNotifyEnabled = false;
     try { localStorage.setItem(POPUP_NOTIFY_KEY, 'false'); } catch (e) {}
+    if (currentUser) removeFcmPushToken(currentUser.id);
     var banner = document.getElementById('topPopupBanner');
     if (banner) banner.classList.add('hidden');
     updatePushStatusText();
@@ -1643,6 +1657,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   }
 
   function showAppNotification(title, body, targetTab, orderId, eventKey, showSystem) {
+    if (!currentUser) return;
     if (eventKey) playDispatchSound(eventKey);
     if (!popupNotifyEnabled) return;
     var banner = document.getElementById('topPopupBanner');
@@ -1805,7 +1820,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
                 }
 
                 var notifyQueue = [];
-                if (hadSnapshot && Array.isArray(db.orders)) {
+                if (hadSnapshot && currentUser && Array.isArray(db.orders)) {
                   db.orders.forEach(function(o) {
                     if (!o || !o.id) return;
                     if (!prevKnown[o.id]) {
@@ -1819,7 +1834,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
                     }
                   });
                 }
-                if (hadSnapshot && Array.isArray(db.users)) {
+                if (hadSnapshot && currentUser && Array.isArray(db.users)) {
                   db.users.forEach(function(u) {
                     if (u && u.role === 'driver' && u.status === 'pending' && !prevPending[u.id]) {
                       notifyQueue.push({ title: '👷 기사 가입 승인 요청', body: (u.name || '이름없음') + ' · ' + u.id + ' · ' + (u.phone || '연락처없음'), tab: 'drivers', orderId: '', sound: 'signupReq' });
@@ -1835,12 +1850,14 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
                 }
                 var activeEl = document.activeElement;
                 var isEditingPrice = activeEl && activeEl.classList && activeEl.classList.contains('price-input');
-                if (!isEditingPrice) renderAll();
+                if (currentUser && !isEditingPrice) renderAll();
 
-                notifyQueue.forEach(function(n) {
-                  if (n.tab === 'drivers' && !hasPerm('approveDriver')) return;
-                  showAppNotification(n.title, n.body, n.tab, n.orderId, n.sound, false);
-                });
+                if (currentUser) {
+                  notifyQueue.forEach(function(n) {
+                    if (n.tab === 'drivers' && !hasPerm('approveDriver')) return;
+                    showAppNotification(n.title, n.body, n.tab, n.orderId, n.sound, false);
+                  });
+                }
               }
             } catch (err) {}
             isApplyingRemote = false;
@@ -2032,6 +2049,12 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     showToast('가입 신청 완료! 관리자 승인 후 로그인 가능합니다.');
   };
   window.handleLogout = function() {
+    var logoutUserId = currentUser ? currentUser.id : '';
+    removeFcmPushToken(logoutUserId);
+    clearPushNotifications();
+    var banner = document.getElementById('topPopupBanner');
+    if (banner) banner.classList.add('hidden');
+    clearTimeout(showAppNotification._timer);
     currentUser = null;
     localStorage.removeItem(SESSION_KEY);
     sessionStorage.removeItem(SESSION_KEY);
