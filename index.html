@@ -1995,7 +1995,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   function enterApp() {
     document.getElementById('authScreen').classList.add('hidden');
     document.getElementById('appShell').classList.remove('hidden');
-    document.getElementById('userBadge').textContent = (currentUser.role === 'admin' && currentUser.id === 'admin') ? '관리자' : '기사 · ' + currentUser.name;
+    document.getElementById('userBadge').textContent = (currentUser.id === 'admin') ? '관리자' : '기사 · ' + currentUser.name;
     document.querySelectorAll('.admin-only').forEach(function(el) {
       var tabAttr = el.getAttribute('data-tab');
       if (tabAttr === 'jump') el.classList.toggle('hidden', !hasPerm('editJump'));
@@ -2551,15 +2551,23 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   window.captureCameraPhoto = function() {
     var video = document.getElementById('cameraVideo'), canvas = document.getElementById('cameraCanvas');
     if (!video || !video.videoWidth) { showToast('카메라가 준비되지 않았습니다.'); return; }
-    canvas.width = video.videoWidth; canvas.height = video.videoHeight; canvas.getContext('2d').drawImage(video, 0, 0);
-    var dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+    var maxW = 1280;
+    var scale = Math.min(1, maxW / video.videoWidth);
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    var dataUrl = canvas.toDataURL('image/jpeg', 0.7);
     if (cameraTarget === 'scrapReturn') {
       pendingScrapReturnPhotos.push({ dataUrl: dataUrl, kind: '폐배터리 입고반납' });
       document.getElementById('srPhotoPreview').innerHTML = pendingScrapReturnPhotos.map(function(p) { return '<img src="' + p.dataUrl + '" alt="입고사진">'; }).join('');
     } else { pendingCompletePhotos.push({ dataUrl: dataUrl, kind: '폐배터리 현장수거' }); renderCcScrapPreview(); }
     closeCameraModal(); showToast('사진이 촬영되어 첨부되었습니다.');
   };
-  window.closeCameraModal = function() { closeModal('cameraModal'); };
+  window.closeCameraModal = function() {
+    closeModalInternal('cameraModal');
+    var idx = modalHistoryStack.indexOf('cameraModal');
+    if (idx !== -1) modalHistoryStack.splice(idx, 1);
+  };
 
   function renderPrices() {
     syncInvMeta();
