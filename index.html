@@ -484,6 +484,12 @@
   .top-popup-body { flex: 1; min-width: 0; }
   .top-popup-title { font-size: 13px; font-weight: 900; color: #facc15; margin-bottom: 2px; }
   .top-popup-text { font-size: 12.5px; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .catalog-row {
+    display: flex; align-items: center; gap: 6px;
+    background: #f8fafc; border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px; margin-bottom: 6px;
+  }
 </style>
 </head>
 <body>
@@ -1023,9 +1029,10 @@
 <div id="settingsModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('settingsModal')">
   <div class="modal-sheet">
     <div class="modal-head">
-      <h3>⚙️ 알림음 설정</h3>
+      <h3>⚙️ 앱 전체 설정</h3>
       <button type="button" class="modal-close" onclick="closeModal('settingsModal')">✕</button>
     </div>
+
     <div class="card" style="padding:11px 12px; margin-bottom:12px; background:#eff6ff; border-color:#bfdbfe;">
       <div class="row-between" style="flex-wrap:wrap; gap:8px;">
         <div>
@@ -1038,7 +1045,31 @@
         </div>
       </div>
     </div>
-    <div class="muted" style="margin-bottom:12px;">
+
+    <div class="card" style="padding:12px; margin-bottom:12px;">
+      <div class="row-between" style="margin-bottom:6px;">
+        <div>
+          <div class="card-title" style="margin:0; font-size:14px;">📋 오더 규격 목록 관리</div>
+          <div class="muted">규격 추가 · 이름 수정 · 삭제 (단가표·재고 키 동기화)</div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" onclick="addSettingsSpec()">+ 추가</button>
+      </div>
+      <div id="settingsSpecList" style="margin-top:8px;"></div>
+    </div>
+
+    <div class="card" style="padding:12px; margin-bottom:12px;">
+      <div class="row-between" style="margin-bottom:6px;">
+        <div>
+          <div class="card-title" style="margin:0; font-size:14px;">♻️ 완료 시 폐배터리 미반납 금액 목록</div>
+          <div class="muted">항목명/금액 수정 · 추가 · 삭제</div>
+        </div>
+        <button type="button" class="btn btn-red btn-sm" onclick="addSettingsScrapFee()">+ 추가</button>
+      </div>
+      <div id="settingsScrapFeeList" style="margin-top:8px;"></div>
+      <button type="button" class="btn btn-dark btn-block btn-sm" style="margin-top:8px;" onclick="saveSettingsScrapFeeList()">미반납 금액 목록 저장</button>
+    </div>
+
+    <div class="muted" style="margin-bottom:8px;">
       각 작업 상황별로 알림음 사용 여부와 소리(기본음 또는 내 파일 MP3/WAV)를 따로 설정할 수 있습니다.
     </div>
     <div id="soundSettingsList"></div>
@@ -1442,10 +1473,130 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
 
   window.openSettingsModal = function() {
     renderSoundSettingsUI();
+    renderSettingsCatalogs();
     updatePushStatusText();
     document.getElementById('settingsModal').classList.remove('hidden');
     pushModalHistory('settingsModal');
   };
+
+  function renderSettingsCatalogs() {
+    syncInvMeta();
+    var canSpec = hasPerm('editPrice') || hasPerm('editInv');
+    var canScrap = isAdmin() || hasPerm('editJump');
+
+    var specBox = document.getElementById('settingsSpecList');
+    if (specBox) {
+      var list = db.specs || [];
+      specBox.innerHTML = list.length ? list.map(function(spec, idx) {
+        return '<div class="catalog-row">' +
+          '<span style="flex:1; font-size:13px; font-weight:800; color:var(--navy);">' + esc(spec) + '</span>' +
+          (canSpec
+            ? '<button type="button" class="inv-mini-btn" onclick="renameSettingsSpec(' + idx + ')">수정</button>' +
+              '<button type="button" class="inv-mini-btn del" onclick="deleteSettingsSpec(' + idx + ')">삭제</button>'
+            : '<span class="muted">권한없음</span>') +
+        '</div>';
+      }).join('') : '<div class="muted">등록된 규격이 없습니다.</div>';
+    }
+
+    var scrapBox = document.getElementById('settingsScrapFeeList');
+    if (scrapBox) {
+      var fees = db.scrapFeeItems || [];
+      scrapBox.innerHTML = fees.length ? fees.map(function(item, idx) {
+        return '<div class="catalog-row" style="flex-wrap:wrap;">' +
+          '<input type="text" class="form-control" style="flex:1.4; min-width:120px; padding:7px 9px; font-size:12.5px;" value="' + esc(item.label) + '" ' + (canScrap ? '' : 'disabled ') + 'oninput="updateSettingsScrapFee(' + idx + ', \'label\', this.value)">' +
+          '<input type="number" class="form-control" style="width:96px; padding:7px 8px; font-size:12.5px; text-align:right; font-weight:700;" value="' + (Number(item.price) || 0) + '" ' + (canScrap ? '' : 'disabled ') + 'oninput="updateSettingsScrapFee(' + idx + ', \'price\', this.value)">' +
+          (canScrap ? '<button type="button" class="inv-mini-btn del" onclick="deleteSettingsScrapFee(' + idx + ')">삭제</button>' : '') +
+        '</div>';
+      }).join('') : '<div class="muted">등록된 미반납 금액 항목이 없습니다.</div>';
+    }
+  }
+
+  window.addSettingsSpec = function() {
+    if (!hasPerm('editPrice') && !hasPerm('editInv')) { showToast('규격 추가 권한이 필요합니다.'); return; }
+    openInvInputModal('오더 규격 추가', '새 규격명 (예: MF 120, AGM90)', '', 'MF 120', function(name) {
+      syncInvMeta();
+      var nk = normalizeSpecName(name);
+      if (!nk) return;
+      if (db.specs.indexOf(nk) === -1) db.specs.push(nk);
+      if (!db.prices[nk]) db.prices[nk] = { buyPrice: 0, depositPrice: 0, sellPrice: 0 };
+      db.brands.forEach(function(b) {
+        if (!db.inventory[b]) db.inventory[b] = {};
+        if (typeof db.inventory[b][nk] !== 'number') db.inventory[b][nk] = 0;
+      });
+      syncInvMeta(); saveDB(); renderAll(); renderSettingsCatalogs();
+      showToast('[' + nk + '] 규격이 추가되었습니다.');
+    });
+  };
+
+  window.renameSettingsSpec = function(idx) {
+    if (!hasPerm('editPrice') && !hasPerm('editInv')) { showToast('규격 수정 권한이 필요합니다.'); return; }
+    syncInvMeta();
+    var oldSpec = db.specs[idx];
+    if (!oldSpec) return;
+    openInvInputModal('오더 규격 수정', '변경할 규격명', oldSpec, oldSpec, function(newName) {
+      var nk = normalizeSpecName(newName);
+      if (!nk || nk === oldSpec) return;
+      db.specs[idx] = nk;
+      var seen = {};
+      db.specs = db.specs.filter(function(s) { if (seen[s]) return false; seen[s] = true; return true; });
+      if (db.prices[oldSpec] && !db.prices[nk]) { db.prices[nk] = db.prices[oldSpec]; delete db.prices[oldSpec]; }
+      db.brands.forEach(function(b) {
+        if (!db.inventory[b]) db.inventory[b] = {};
+        if (typeof db.inventory[b][oldSpec] !== 'undefined' && typeof db.inventory[b][nk] === 'undefined') {
+          db.inventory[b][nk] = db.inventory[b][oldSpec];
+          delete db.inventory[b][oldSpec];
+        }
+      });
+      syncInvMeta(); saveDB(); renderAll(); renderSettingsCatalogs();
+      showToast('[' + oldSpec + '] → [' + nk + '] 수정되었습니다.');
+    });
+  };
+
+  window.deleteSettingsSpec = function(idx) {
+    if (!hasPerm('editPrice') && !hasPerm('editInv')) { showToast('규격 삭제 권한이 필요합니다.'); return; }
+    syncInvMeta();
+    var target = db.specs[idx];
+    if (!target) return;
+    db.specs.splice(idx, 1);
+    if (db.prices && db.prices[target]) delete db.prices[target];
+    db.brands.forEach(function(b) { if (db.inventory[b] && typeof db.inventory[b][target] !== 'undefined') delete db.inventory[b][target]; });
+    if (selectedInvSpec === target) selectedInvSpec = '';
+    if (highlightedPriceSpec === target) highlightedPriceSpec = '';
+    syncInvMeta(); saveDB(); renderAll(); renderSettingsCatalogs();
+    showToast('[' + target + '] 규격이 삭제되었습니다.');
+  };
+
+  window.addSettingsScrapFee = function() {
+    if (!isAdmin() && !hasPerm('editJump')) { showToast('미반납 금액 수정 권한이 필요합니다.'); return; }
+    openInvInputModal('미반납 금액 항목 추가', '항목명', '', '예: 특수/수입차용', function(label) {
+      syncInvMeta();
+      db.scrapFeeItems.push({ label: label, price: 20000 });
+      saveDB(); renderSettingsCatalogs(); populateCcScrapFeeSelect();
+      showToast('[' + label + '] 항목이 추가되었습니다.');
+    });
+  };
+
+  window.updateSettingsScrapFee = function(idx, field, val) {
+    if (!isAdmin() && !hasPerm('editJump')) return;
+    if (!db.scrapFeeItems || !db.scrapFeeItems[idx]) return;
+    if (field === 'price') db.scrapFeeItems[idx].price = Number(val) || 0;
+    else db.scrapFeeItems[idx].label = val;
+  };
+
+  window.deleteSettingsScrapFee = function(idx) {
+    if (!isAdmin() && !hasPerm('editJump')) return;
+    if (!db.scrapFeeItems || !db.scrapFeeItems[idx]) return;
+    var removed = db.scrapFeeItems.splice(idx, 1)[0];
+    saveDB(); renderSettingsCatalogs(); populateCcScrapFeeSelect();
+    showToast('[' + removed.label + '] 항목이 삭제되었습니다.');
+  };
+
+  window.saveSettingsScrapFeeList = function() {
+    if (!isAdmin() && !hasPerm('editJump')) { showToast('권한이 없습니다.'); return; }
+    saveDB(); populateCcScrapFeeSelect(); renderScrapFeeItems();
+    showToast('폐배터리 미반납 금액 목록이 저장되었습니다.');
+  };
+
   function updatePushStatusText() {
     var el = document.getElementById('pushStatusText');
     if (!el) return;
@@ -2007,10 +2158,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   };
   window.handleSignup = function(e) {
     e.preventDefault();
-    if (firestoreDocRef && !isRemoteReady) {
-      showToast('서버와 연결 중입니다. 잠시 후 다시 시도해 주세요.');
-      return;
-    }
+    if (firestoreDocRef && !isRemoteReady) { showToast('서버와 연결 중입니다. 잠시 후 다시 시도해 주세요.'); return; }
     var name = document.getElementById('suName').value.trim();
     var phone = document.getElementById('suPhone').value.trim();
     var id = document.getElementById('suId').value.trim();
@@ -2018,32 +2166,17 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     var bankName = document.getElementById('suBankName').value.trim();
     var bankNum = document.getElementById('suBankNum').value.trim();
     var bankOwner = document.getElementById('suBankOwner').value.trim();
-    if (!bankName || !bankNum || !bankOwner) {
-      showToast('정산 계좌(은행, 계좌번호, 예금주)를 모두 입력해 주세요.');
-      return;
-    }
+    if (!bankName || !bankNum || !bankOwner) { showToast('정산 계좌(은행, 계좌번호, 예금주)를 모두 입력해 주세요.'); return; }
     var bankStr = bankName + ' ' + bankNum + ' (예금주: ' + bankOwner + ')';
-    if (db.users.some(function(u) { return u.id === id; })) {
-      showToast('이미 존재하는 아이디입니다.');
-      return;
-    }
-    db.users.push({
-      id: id, pw: pw, name: name, phone: phone,
-      role: 'driver', isPrimaryAdmin: false, status: 'pending', bank: bankStr, perms: {}
-    });
+    if (db.users.some(function(u) { return u.id === id; })) { showToast('이미 존재하는 아이디입니다.'); return; }
+    db.users.push({ id: id, pw: pw, name: name, phone: phone, role: 'driver', isPrimaryAdmin: false, status: 'pending', bank: bankStr, perms: {} });
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (err) {}
-
-    var sendPush = function() {
-      enqueueServerPush('signupReq', '👷 기사 가입 승인 요청', name + ' · ' + id + ' · ' + phone, 'drivers', '', 'admin');
-    };
+    var sendPush = function() { enqueueServerPush('signupReq', '👷 기사 가입 승인 요청', name + ' · ' + id + ' · ' + phone, 'drivers', '', 'admin'); };
     if (firestoreDocRef && isRemoteReady) {
       firestoreDocRef.set({ payload: JSON.stringify(db), updatedAt: Date.now() })
         .then(sendPush)
         .catch(function() { showToast('서버 저장에 실패했습니다. 네트워크를 확인해 주세요.'); });
-    } else {
-      sendPush();
-    }
-
+    } else sendPush();
     document.getElementById('signupForm').reset();
     switchAuthTab('login');
     showToast('가입 신청 완료! 관리자 승인 후 로그인 가능합니다.');
@@ -2345,11 +2478,11 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     if (!box) return;
     syncInvMeta();
     var numOptions = [];
-    Object.keys(db.prices || {}).forEach(function(s) {
+    (db.specs || []).forEach(function(s) {
       var n = normalizeSpecName(s);
       if (n && numOptions.indexOf(n) === -1) numOptions.push(n);
     });
-    SPECS.forEach(function(s) {
+    Object.keys(db.prices || {}).forEach(function(s) {
       var n = normalizeSpecName(s);
       if (n && numOptions.indexOf(n) === -1) numOptions.push(n);
     });
@@ -2368,7 +2501,11 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       '</div>';
     }).join('');
   }
-  window.addOrderBatteryRow = function() { orderBatteryItems.push({ num: 'MF 80', side: 'L', spec: 'MF 80L', qty: 1 }); renderOrderBatteryRows(); autoFillBatteriesPrice(); };
+  window.addOrderBatteryRow = function() {
+    var defaultNum = (db.specs && db.specs[0]) || 'MF 80';
+    orderBatteryItems.push({ num: defaultNum, side: 'L', spec: defaultNum + 'L', qty: 1 });
+    renderOrderBatteryRows(); autoFillBatteriesPrice();
+  };
   window.removeOrderBatteryRow = function(idx) { if (orderBatteryItems.length <= 1) { showToast('최소 1개 이상의 규격이 필요합니다.'); return; } orderBatteryItems.splice(idx, 1); renderOrderBatteryRows(); autoFillBatteriesPrice(); };
   window.updateOrderBatteryRow = function(idx, field, val) {
     if (!orderBatteryItems[idx]) return;
@@ -2401,7 +2538,13 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     document.getElementById('batteryFieldsWrap').classList.toggle('hidden', t === '점프 작업');
     document.getElementById('jumpTypeWrap').classList.toggle('hidden', t !== '점프 작업');
     if (t === '점프 작업') { populateJumpSelect(); autoFillJumpPrice(); }
-    else { if (!orderBatteryItems.length) orderBatteryItems = [{ num: 'MF 80', side: 'L', spec: 'MF 80L', qty: 1 }]; renderOrderBatteryRows(); autoFillBatteriesPrice(); }
+    else {
+      if (!orderBatteryItems.length) {
+        var defaultNum = (db.specs && db.specs[0]) || 'MF 80';
+        orderBatteryItems = [{ num: defaultNum, side: 'L', spec: defaultNum + 'L', qty: 1 }];
+      }
+      renderOrderBatteryRows(); autoFillBatteriesPrice();
+    }
   };
   window.autoFillJumpPrice = function() {
     var key = document.getElementById('ofJumpKind').value;
@@ -2437,7 +2580,8 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       document.getElementById('orderForm').reset();
       document.getElementById('ofType').value = '배터리 교체';
       document.getElementById('ofRegion').value = '경주';
-      orderBatteryItems = [{ num: 'MF 80', side: 'L', spec: 'MF 80L', qty: 1 }];
+      var defaultNum = (db.specs && db.specs[0]) || 'MF 80';
+      orderBatteryItems = [{ num: defaultNum, side: 'L', spec: defaultNum + 'L', qty: 1 }];
     }
     onOrderTypeChange();
     if (id) {
@@ -2686,6 +2830,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       syncInvMeta();
       var nk = normalizeSpecName(name);
       if (!db.prices[nk]) db.prices[nk] = { buyPrice: 0, depositPrice: 0, sellPrice: 0 };
+      if (db.specs.indexOf(nk) === -1) db.specs.push(nk);
       saveDB(); renderPrices(); showToast('[' + nk + '] 규격이 단가표에 추가되었습니다.');
     });
   };
