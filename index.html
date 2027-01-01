@@ -1990,6 +1990,10 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   };
   window.handleSignup = function(e) {
     e.preventDefault();
+    if (firestoreDocRef && !isRemoteReady) {
+      showToast('서버와 연결 중입니다. 잠시 후 다시 시도해 주세요.');
+      return;
+    }
     var name = document.getElementById('suName').value.trim();
     var phone = document.getElementById('suPhone').value.trim();
     var id = document.getElementById('suId').value.trim();
@@ -1997,12 +2001,32 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     var bankName = document.getElementById('suBankName').value.trim();
     var bankNum = document.getElementById('suBankNum').value.trim();
     var bankOwner = document.getElementById('suBankOwner').value.trim();
-    if (!bankName || !bankNum || !bankOwner) { showToast('정산 계좌(은행, 계좌번호, 예금주)를 모두 입력해 주세요.'); return; }
+    if (!bankName || !bankNum || !bankOwner) {
+      showToast('정산 계좌(은행, 계좌번호, 예금주)를 모두 입력해 주세요.');
+      return;
+    }
     var bankStr = bankName + ' ' + bankNum + ' (예금주: ' + bankOwner + ')';
-    if (db.users.some(function(u) { return u.id === id; })) { showToast('이미 존재하는 아이디입니다.'); return; }
-    db.users.push({ id: id, pw: pw, name: name, phone: phone, role: 'driver', isPrimaryAdmin: false, status: 'pending', bank: bankStr, perms: {} });
-    saveDB();
-    enqueueServerPush('signupReq', '👷 기사 가입 승인 요청', name + ' · ' + id + ' · ' + phone, 'drivers', '', 'admin');
+    if (db.users.some(function(u) { return u.id === id; })) {
+      showToast('이미 존재하는 아이디입니다.');
+      return;
+    }
+    db.users.push({
+      id: id, pw: pw, name: name, phone: phone,
+      role: 'driver', isPrimaryAdmin: false, status: 'pending', bank: bankStr, perms: {}
+    });
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (err) {}
+
+    var sendPush = function() {
+      enqueueServerPush('signupReq', '👷 기사 가입 승인 요청', name + ' · ' + id + ' · ' + phone, 'drivers', '', 'admin');
+    };
+    if (firestoreDocRef && isRemoteReady) {
+      firestoreDocRef.set({ payload: JSON.stringify(db), updatedAt: Date.now() })
+        .then(sendPush)
+        .catch(function() { showToast('서버 저장에 실패했습니다. 네트워크를 확인해 주세요.'); });
+    } else {
+      sendPush();
+    }
+
     document.getElementById('signupForm').reset();
     switchAuthTab('login');
     showToast('가입 신청 완료! 관리자 승인 후 로그인 가능합니다.');
