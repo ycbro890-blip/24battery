@@ -1154,7 +1154,6 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   var ccCurrentBank = '';
   var orderBatteryItems = [];
   var modalHistoryStack = [];
-  var seenPushIds = {};
 
   function getPushDeviceId() {
     var id = '';
@@ -1300,19 +1299,9 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   var fcmMessaging = null;
   var fcmMessageBound = false;
 
-  function isDuplicatePushId(pushId) {
-    if (!pushId) return false;
-    if (seenPushIds[pushId]) return true;
-    seenPushIds[pushId] = Date.now();
-    return false;
-  }
-
   function enqueueServerPush(eventKey, title, body, targetTab, orderId, targetRole) {
     if (!firestoreDb) return;
-    var pushId = 'push_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
-    seenPushIds[pushId] = Date.now();
     firestoreDb.collection('pushQueue').add({
-      pushId: pushId,
       eventKey: eventKey || 'newOrder',
       title: title,
       body: body,
@@ -1320,14 +1309,13 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       orderId: orderId || '',
       targetRole: targetRole || 'all',
       senderId: currentUser ? currentUser.id : '',
-      priority: 'high',
       createdAt: Date.now(),
       sent: false
     }).then(function(ref) {
       return fetch(PUSH_DISPATCH_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-        body: JSON.stringify({ docId: ref.id, pushId: pushId, priority: 'high' })
+        body: JSON.stringify({ docId: ref.id })
       });
     }).catch(function(e) { console.warn('push dispatch error:', e); });
   }
@@ -1357,8 +1345,6 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
         fcmMessaging.onMessage(function(payload) {
           var n = (payload && payload.notification) || {};
           var d = (payload && payload.data) || {};
-          var pushId = d.pushId || d.docId || '';
-          if (isDuplicatePushId(pushId)) return;
           showAppNotification(
             d.title || n.title || '⚡ 빳데리쟁이 알림',
             d.body || n.body || '',
@@ -1385,8 +1371,6 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
             name: currentUser.name || '',
             role: currentUser.role || 'driver',
             token: token,
-            active: true,
-            loggedOutAt: null,
             updatedAt: Date.now()
           }, { merge: true }).catch(function() {});
         }
@@ -1659,7 +1643,6 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   }
 
   function showAppNotification(title, body, targetTab, orderId, eventKey, showSystem) {
-    if (!currentUser) return;
     if (eventKey) playDispatchSound(eventKey);
     if (!popupNotifyEnabled) return;
     var banner = document.getElementById('topPopupBanner');
@@ -2049,27 +2032,13 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     showToast('가입 신청 완료! 관리자 승인 후 로그인 가능합니다.');
   };
   window.handleLogout = function() {
-    var prevUser = currentUser;
-    var prevDeviceId = getPushDeviceId();
-
     currentUser = null;
     localStorage.removeItem(SESSION_KEY);
     sessionStorage.removeItem(SESSION_KEY);
     stopGpsWatch();
-    var banner = document.getElementById('topPopupBanner');
-    if (banner) banner.classList.add('hidden');
     document.getElementById('appShell').classList.add('hidden');
     document.getElementById('authScreen').classList.remove('hidden');
     document.getElementById('loginForm').reset();
-    clearPushNotifications();
-
-    if (firestoreDb && prevUser && prevUser.id) {
-      var docKey = prevUser.id + '__' + prevDeviceId;
-      var tokenRef = firestoreDb.collection('fcmTokens').doc(docKey);
-      tokenRef.set({ active: false, loggedOutAt: Date.now(), updatedAt: Date.now() }, { merge: true })
-        .then(function() { return tokenRef.delete(); })
-        .catch(function() {});
-    }
     showToast('로그아웃 되었습니다.');
   };
 
