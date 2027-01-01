@@ -2241,19 +2241,22 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     }
   };
 
-  function renderOrderBatteryRows() {
+function renderOrderBatteryRows() {
     var box = document.getElementById('ofBatteryRows');
     if (!box) return;
     syncInvMeta();
-    var numOptions = ['MF 40', 'MF 60', 'MF 80', 'MF 90', 'MF 100', '대형 140', '대형 150', '대형 170', '대형 200', '대형 250', 'DIN80', 'AGM70'];
+    // 단가표(db.prices)의 키 순서를 그대로 사용
+    var numOptions = [];
     Object.keys(db.prices || {}).forEach(function(s) {
       var n = normalizeSpecName(s);
-      if (numOptions.indexOf(n) === -1) numOptions.push(n);
+      if (n && numOptions.indexOf(n) === -1) numOptions.push(n);
     });
+    // 단가표에 없는 규격만 맨 뒤에 보충
     SPECS.forEach(function(s) {
       var n = normalizeSpecName(s);
-      if (numOptions.indexOf(n) === -1) numOptions.push(n);
+      if (n && numOptions.indexOf(n) === -1) numOptions.push(n);
     });
+    // (기존 코드 동일)
     box.innerHTML = orderBatteryItems.map(function(item, idx) {
       var parsed = splitSpecAndSide(item.spec);
       var curNum = normalizeSpecName(item.num || parsed.num);
