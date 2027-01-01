@@ -2056,9 +2056,9 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
   function enterApp() {
     document.getElementById('authScreen').classList.add('hidden');
     document.getElementById('appShell').classList.remove('hidden');
-    document.getElementById('userBadge').textContent = isAdmin()
-      ? (currentUser.id === 'admin' ? '관리자' : '관리자 · ' + currentUser.name)
-      : '기사 · ' + currentUser.name;
+    document.getElementById('userBadge').textContent = (currentUser.id === 'admin')
+      ? '관리자'
+      : currentUser.name;
     document.querySelectorAll('.admin-only').forEach(function(el) {
       var tabAttr = el.getAttribute('data-tab');
       if (tabAttr === 'jump') el.classList.toggle('hidden', !hasPerm('editJump'));
