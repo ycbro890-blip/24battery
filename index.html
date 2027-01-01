@@ -1129,6 +1129,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
 (function() {
   var STORAGE_KEY = 'battery_jaengi_db_v1';
   var SESSION_KEY = 'battery_jaengi_session_v1';
+  var DEVICE_ID_KEY = 'battery_jaengi_device_id_v1';
   var AUTO_ARRIVE_RADIUS_M = 200;
   var BRANDS = ['한국', '쏠라이트'];
   var SPECS = ['MF 40', 'MF 60', 'MF 80', 'MF 90', 'MF 100', '대형 140', '대형 150', '대형 170', '대형 200', '대형 250', 'DIN80', 'AGM70'];
@@ -1153,6 +1154,16 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   var ccCurrentBank = '';
   var orderBatteryItems = [];
   var modalHistoryStack = [];
+
+  function getPushDeviceId() {
+    var id = '';
+    try { id = localStorage.getItem(DEVICE_ID_KEY) || ''; } catch (e) {}
+    if (!id) {
+      id = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+      try { localStorage.setItem(DEVICE_ID_KEY, id); } catch (e) {}
+    }
+    return id;
+  }
 
   function normalizeSpecName(raw) {
     var s = String(raw || '').trim();
@@ -1287,7 +1298,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     }).then(function(ref) {
       return fetch(PUSH_DISPATCH_URL, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
         body: JSON.stringify({ docId: ref.id })
       });
     }).catch(function(e) { console.warn('push dispatch error:', e); });
@@ -1324,7 +1335,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
             d.targetTab || 'orders',
             d.orderId || '',
             d.eventKey || 'newOrder',
-            true
+            false
           );
         });
       }
@@ -1334,13 +1345,16 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
         return fcmMessaging.getToken({ vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: reg });
       }).then(function(token) {
         if (token && firestoreDb && currentUser) {
-          firestoreDb.collection('fcmTokens').doc(currentUser.id).set({
+          var deviceId = getPushDeviceId();
+          var docKey = currentUser.id + '__' + deviceId;
+          firestoreDb.collection('fcmTokens').doc(docKey).set({
             userId: currentUser.id,
+            deviceId: deviceId,
             name: currentUser.name || '',
             role: currentUser.role || 'driver',
             token: token,
             updatedAt: Date.now()
-          }).catch(function() {});
+          }, { merge: true }).catch(function() {});
         }
       }).catch(function() {});
     } catch (e) {}
@@ -1801,7 +1815,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
 
                 notifyQueue.forEach(function(n) {
                   if (n.tab === 'drivers' && !hasPerm('approveDriver')) return;
-                  showAppNotification(n.title, n.body, n.tab, n.orderId, n.sound, true);
+                  showAppNotification(n.title, n.body, n.tab, n.orderId, n.sound, false);
                 });
               }
             } catch (err) {}
@@ -1818,7 +1832,11 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
 
   function pushDBToFirestore() {
     if (!firestoreDocRef || isApplyingRemote || !isRemoteReady) return;
-    try { firestoreDocRef.set({ payload: JSON.stringify(db), updatedAt: Date.now() }).catch(function() {}); } catch (e) {}
+    try {
+      firestoreDocRef.set({ payload: JSON.stringify(db), updatedAt: Date.now() }).catch(function(err) {
+        console.warn('Firestore sync error:', err);
+      });
+    } catch (e) {}
   }
 
   function loadDB() {
@@ -2241,22 +2259,19 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     }
   };
 
-function renderOrderBatteryRows() {
+  function renderOrderBatteryRows() {
     var box = document.getElementById('ofBatteryRows');
     if (!box) return;
     syncInvMeta();
-    // 단가표(db.prices)의 키 순서를 그대로 사용
     var numOptions = [];
     Object.keys(db.prices || {}).forEach(function(s) {
       var n = normalizeSpecName(s);
       if (n && numOptions.indexOf(n) === -1) numOptions.push(n);
     });
-    // 단가표에 없는 규격만 맨 뒤에 보충
     SPECS.forEach(function(s) {
       var n = normalizeSpecName(s);
       if (n && numOptions.indexOf(n) === -1) numOptions.push(n);
     });
-    // (기존 코드 동일)
     box.innerHTML = orderBatteryItems.map(function(item, idx) {
       var parsed = splitSpecAndSide(item.spec);
       var curNum = normalizeSpecName(item.num || parsed.num);
