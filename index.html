@@ -1340,7 +1340,9 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
         });
       }
 
-      navigator.serviceWorker.register('./firebase-messaging-sw.js').then(function(reg) {
+      navigator.serviceWorker.register('./firebase-messaging-sw.js').then(function() {
+        return navigator.serviceWorker.ready;
+      }).then(function(reg) {
         swRegistration = reg;
         return fcmMessaging.getToken({ vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: reg });
       }).then(function(token) {
@@ -1356,7 +1358,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
             updatedAt: Date.now()
           }, { merge: true }).catch(function() {});
         }
-      }).catch(function() {});
+      }).catch(function(e) { console.warn('FCM token error:', e); });
     } catch (e) {}
   }
 
