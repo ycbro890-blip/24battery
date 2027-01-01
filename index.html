@@ -1770,8 +1770,8 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   function splitSpecAndSide(spec) {
     var s = String(spec || '').trim();
     var m = s.match(/^(.*?)([LR])$/i);
-    if (m) return { num: normalizeSpecName(m[1] || 'MF 80'), side: m[2].toUpperCase() };
-    return { num: normalizeSpecName(s || 'MF 80'), side: 'L' };
+    if (m) return { num: normalizeSpecName(m[1] || 'MF 40'), side: m[2].toUpperCase() };
+    return { num: normalizeSpecName(s || 'MF 40'), side: 'L' };
   }
   function formatOrderSpecText(o) {
     if (!o) return '';
@@ -2368,6 +2368,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
         '<div class="order-meta">' +
           '<div style="cursor:pointer; color:var(--blue); font-weight:700; text-decoration:underline; text-underline-offset:2px;" onclick="openNaviModal(\'' + o.id + '\')">📍 ' + esc(o.address) + ' <span style="font-size:10.5px; color:#64748b; text-decoration:none;">(복사/내비)</span></div>' +
           '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;"><span style="cursor:pointer; color:var(--emerald); font-weight:800; text-decoration:underline; text-underline-offset:2px;" onclick="openContactModal(\'' + o.id + '\')">📞 ' + esc(o.phone) + '</span><span>· 👷 담당: <b>' + esc(drvName) + '</b></span></div>' +
+          (o.memo ? '<div style="margin-top:4px; padding:6px 8px; background:#fef9c3; border:1px solid #fde047; border-radius:8px; color:#854d0e; font-size:12px; font-weight:700; word-break:break-all;">📝 ' + esc(o.memo) + '</div>' : '') +
         '</div>' +
         '<div class="order-price-row"><span class="muted">결제: <b>' + esc(o.payment) + (o.payment === '카드' ? ' (+10%)' : '') + '</b></span><span class="order-amount">' + fmtWon(o.amount) + '</span></div>' +
         '<div class="order-actions">' + btns + '</div>' +
@@ -2409,7 +2410,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     ccCurrentScrapFee = Number(o.scrapFee) || 0;
     document.getElementById('ccOrderId').value = o.id;
     document.getElementById('ccPayment').value = o.payment || '계좌이체';
-    document.getElementById('ccScrapReturned').value = (o.scrapCollected || o.scrapReturned) ? 'true' : 'false';
+    document.getElementById('ccScrapReturned').value = 'true';
     var specSummary = formatOrderSpecText(o);
     document.getElementById('ccOrderSummary').innerHTML = '<div><strong>' + esc(o.vehicle) + '</strong> · ' + esc(o.type) + (specSummary ? ' (' + esc(specSummary) + ')' : '') + '</div><div class="muted" style="margin-top:3px;">📍 ' + esc(o.address) + '</div>';
     populateCcScrapFeeSelect(); renderCcScrapPreview(); toggleCcScrapPhotoArea(); toggleCcBankArea();
@@ -2477,7 +2478,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     var box = document.getElementById('ofBatteryRows');
     if (!box) return;
     syncInvMeta();
-    var numOptions = [];
+    var numOptions = ['MF 40'];
     (db.specs || []).forEach(function(s) {
       var n = normalizeSpecName(s);
       if (n && numOptions.indexOf(n) === -1) numOptions.push(n);
@@ -2502,7 +2503,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     }).join('');
   }
   window.addOrderBatteryRow = function() {
-    var defaultNum = (db.specs && db.specs[0]) || 'MF 80';
+    var defaultNum = 'MF 40';
     orderBatteryItems.push({ num: defaultNum, side: 'L', spec: defaultNum + 'L', qty: 1 });
     renderOrderBatteryRows(); autoFillBatteriesPrice();
   };
@@ -2511,7 +2512,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     if (!orderBatteryItems[idx]) return;
     if (field === 'qty') orderBatteryItems[idx].qty = Math.max(1, parseInt(val, 10) || 1);
     else if (field === 'num') { orderBatteryItems[idx].num = normalizeSpecName(val); orderBatteryItems[idx].spec = orderBatteryItems[idx].num + (orderBatteryItems[idx].side || 'L'); }
-    else if (field === 'side') { orderBatteryItems[idx].side = (val === 'R') ? 'R' : 'L'; orderBatteryItems[idx].spec = (orderBatteryItems[idx].num || 'MF 80') + orderBatteryItems[idx].side; }
+    else if (field === 'side') { orderBatteryItems[idx].side = (val === 'R') ? 'R' : 'L'; orderBatteryItems[idx].spec = (orderBatteryItems[idx].num || 'MF 40') + orderBatteryItems[idx].side; }
     autoFillBatteriesPrice();
   };
   function autoFillBatteriesPrice() {
@@ -2540,7 +2541,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     if (t === '점프 작업') { populateJumpSelect(); autoFillJumpPrice(); }
     else {
       if (!orderBatteryItems.length) {
-        var defaultNum = (db.specs && db.specs[0]) || 'MF 80';
+        var defaultNum = 'MF 40';
         orderBatteryItems = [{ num: defaultNum, side: 'L', spec: defaultNum + 'L', qty: 1 }];
       }
       renderOrderBatteryRows(); autoFillBatteriesPrice();
@@ -2565,7 +2566,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       document.getElementById('ofType').value = o2.type || '배터리 교체';
       document.getElementById('ofVehicle').value = o2.vehicle || '';
       if (o2.type === '점프 작업') document.getElementById('ofJumpKind').value = o2.spec || '';
-      else { orderBatteryItems = getOrderBatteryList(o2); if (!orderBatteryItems.length) orderBatteryItems = [{ num: 'MF 80', side: 'L', spec: 'MF 80L', qty: 1 }]; }
+      else { orderBatteryItems = getOrderBatteryList(o2); if (!orderBatteryItems.length) orderBatteryItems = [{ num: 'MF 40', side: 'L', spec: 'MF 40L', qty: 1 }]; }
       document.getElementById('ofPhone').value = o2.phone || '';
       var addr = (o2.address || '').trim(), regionEl = document.getElementById('ofRegion'), regions = ['경주', '포항', '영천', '울산'], matchedRegion = '';
       if (o2.region && regions.indexOf(o2.region) !== -1) matchedRegion = o2.region;
@@ -2580,7 +2581,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       document.getElementById('orderForm').reset();
       document.getElementById('ofType').value = '배터리 교체';
       document.getElementById('ofRegion').value = '경주';
-      var defaultNum = (db.specs && db.specs[0]) || 'MF 80';
+      var defaultNum = 'MF 40';
       orderBatteryItems = [{ num: defaultNum, side: 'L', spec: defaultNum + 'L', qty: 1 }];
     }
     onOrderTypeChange();
