@@ -2263,7 +2263,6 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     o.acceptedTime = nowTimeStr();
     saveDB();
     renderAll();
-    showAppNotification('🚗 배차 수락', formatOrderNotifyBody(o), 'orders', o.id, 'accept');
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         function() { updateGpsWatchState(); },
@@ -2287,7 +2286,6 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     saveDB();
     renderAll();
     updateGpsWatchState();
-    showAppNotification('↩️ 배차 수락 취소', formatOrderNotifyBody(o), 'orders', o.id, 'cancelAccept');
     showToast('배차 수락이 취소되어 대기 상태로 되돌아갔습니다.');
   };
 
@@ -2639,7 +2637,6 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
         obj.doneTime = '';
         obj.photos = [];
         db.orders.unshift(obj);
-        showAppNotification('🔔 새 오더 등록', formatOrderNotifyBody(obj), 'orders', obj.id, 'newOrder');
         showToast(coords ? '새 오더 등록 완료 (좌표 변환 성공)' : '새 오더가 등록되었습니다.');
       }
       saveDB();
@@ -2813,7 +2810,6 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     closeModal('completeConfirmModal');
     renderAll();
     updateGpsWatchState();
-    showAppNotification('✅ 오더 완료', formatOrderNotifyBody(o), 'orders', o.id, 'complete');
     showToast('오더가 완료 처리되었습니다.');
   };
 
@@ -2868,7 +2864,6 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     saveDB();
     closeModal('scrapReturnModal');
     renderAll();
-    showAppNotification('🔋 배터리 반납 완료', formatOrderNotifyBody(o), 'orders', o.id, 'scrapReturn');
     showToast('폐배터리 사무실 입고 및 반납 완료 처리되었습니다.');
   };
 
