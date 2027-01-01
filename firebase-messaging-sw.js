@@ -1,6 +1,14 @@
 importScripts("https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js");
 importScripts("https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js");
 
+self.addEventListener("install", function() {
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", function(event) {
+  event.waitUntil(self.clients.claim());
+});
+
 firebase.initializeApp({
   apiKey: "AIzaSyCUyvGyiFoC7M4Cmo2T98A91Z6wPaGUTGQ",
   authDomain: "bbatteryman-b0050.firebaseapp.com",
@@ -14,10 +22,12 @@ const messaging = firebase.messaging();
 
 // 백그라운드(화면 꺼짐/앱 종료) 상태에서 푸시 수신
 messaging.onBackgroundMessage(function(payload) {
+  // notification 블록이 포함된 페이로드는 브라우저가 자동 표시하므로 중복 방지
+  if (payload && payload.notification) return;
+
   const data = (payload && payload.data) || {};
-  const notif = (payload && payload.notification) || {};
-  const title = data.title || notif.title || "빳데리쟁이 알림";
-  const body = data.body || notif.body || "";
+  const title = data.title || "빳데리쟁이 알림";
+  const body = data.body || "";
 
   return self.registration.showNotification(title, {
     body: body,
