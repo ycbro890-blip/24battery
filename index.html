@@ -624,7 +624,7 @@
     </div>
 
     <div id="gpsStatusBanner" class="card hidden" style="padding:9px 12px; background:#eff6ff; border-color:#bfdbfe; font-size:12px; color:#1e40af; font-weight:700;">
-      📍 GPS 위치 감지 중: 배차지 반경 150m 이내 도착 시 자동으로 '작업 중'으로 변경됩니다.
+      📍 GPS 위치 감지 중: 배차지 반경 200m 이내 도착 시 자동으로 '작업 중'으로 변경됩니다.
     </div>
 
     <div id="ordersList"></div>
@@ -669,7 +669,7 @@
     <div class="card">
       <div class="cal-header">
         <button type="button" class="btn btn-outline btn-sm" onclick="changeCalMonth(-1)">◀</button>
-        <div class="cal-title" id="calTitle">2026년 12월</div>
+        <div class="cal-title" id="calTitle">2027년 1월</div>
         <button type="button" class="btn btn-outline btn-sm" onclick="changeCalMonth(1)">▶</button>
       </div>
       <div class="cal-grid" id="calGrid"></div>
@@ -1175,6 +1175,7 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
 (function() {
   var STORAGE_KEY = 'battery_jaengi_db_v1';
   var SESSION_KEY = 'battery_jaengi_session_v1';
+  var AUTO_ARRIVE_RADIUS_M = 200; // 도착 판정 반경(미터) - 아파트/주차장 진입 고려 200m
   var BRANDS = ['한국', '쏠라이트'];
   var SPECS = ['40L', '60L', '80L', '90L', '100L', 'DIN80', 'AGM70'];
   var currentUser = null;
@@ -1187,6 +1188,7 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
   var calSelectedDate = '';
   var calSelectedDriverId = '';
   var gpsWatchId = null;
+  var isCheckingArrival = false;
   var pendingCompletePhotos = [];
   var pendingScrapReturnPhotos = [];
   var cameraStream = null;
@@ -1281,9 +1283,6 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
   }
 
   window.addEventListener('load', clearPushNotifications);
-  document.addEventListener('visibilitychange', function() {
-    if (document.visibilityState === 'visible') clearPushNotifications();
-  });
 
   function initFcmPushToken() {
     if (!('serviceWorker' in navigator) || !('Notification' in window)) return;
@@ -1561,7 +1560,6 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     showToast._timer = setTimeout(function() { el.classList.add('hidden'); }, 2600);
   }
 
-  // 오더 알림 내용 포맷 (지역 · 차종 · 배터리규격)
   function formatOrderNotifyBody(o) {
     if (!o) return '';
     var region = o.region || (o.address ? String(o.address).split(' ')[0] : '지역미상');
@@ -1570,7 +1568,25 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     return region + ' · ' + vehicle + ' · ' + spec;
   }
 
-  // 상단 팝업 배너 + 시스템 알림 동시 발송 (고유 tag로 접혀서 쌓임 + 투명 배지 아이콘)
+  // 알림 클릭 시 메뉴(탭) 이동 & 해당 오더 강조/열기
+  function handleNotificationNavigation(tabName, orderId) {
+    if (!tabName) return;
+    switchTab(tabName);
+    if (orderId && tabName === 'orders') {
+      setTimeout(function() {
+        var orderEl = document.querySelector('[data-order-id="' + orderId + '"]');
+        if (orderEl) {
+          orderEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          orderEl.style.transition = 'box-shadow 0.3s';
+          orderEl.style.boxShadow = '0 0 0 3px #f59e0b';
+          setTimeout(function() { orderEl.style.boxShadow = ''; }, 2500);
+        }
+        openDetail(orderId);
+      }, 220);
+    }
+  }
+
+  // 상단 팝업 배너 + 시스템 알림 동시 발송 (카톡 스타일: 팝업 유지 + 진동/소리 허용)
   function showAppNotification(title, body, targetTab, orderId, eventKey) {
     if (eventKey) playDispatchSound(eventKey);
     if (!popupNotifyEnabled) return;
@@ -1583,10 +1599,7 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
       bEl.textContent = body;
       banner.onclick = function() {
         banner.classList.add('hidden');
-        if (targetTab) switchTab(targetTab);
-        if (orderId && targetTab === 'orders') {
-          setTimeout(function() { openDetail(orderId); }, 150);
-        }
+        handleNotificationNavigation(targetTab, orderId);
       };
       banner.classList.remove('hidden');
       clearTimeout(showAppNotification._timer);
@@ -1601,8 +1614,11 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
         body: body,
         icon: './icon-192.png',
         badge: './badge-96.png',
+        vibrate: [300, 100, 300, 100, 300],
         tag: uniqueTag,
         renotify: true,
+        requireInteraction: true,
+        silent: false,
         data: { targetTab: targetTab || 'orders', orderId: orderId || '' }
       }).catch(function() {});
     }
@@ -2070,6 +2086,7 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     switchTab(currentTab);
     renderAll();
     updateGpsWatchState();
+    checkAutoArrivalOnResume();
     initFcmPushToken();
     clearPushNotifications();
   }
@@ -2087,6 +2104,7 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     renderAll();
   };
 
+  /* ==================== GPS 위치 추적 & 복귀 시 즉시 도착 감지 (반경 200m) ==================== */
   function stopGpsWatch() {
     if (gpsWatchId !== null && navigator.geolocation) {
       navigator.geolocation.clearWatch(gpsWatchId);
@@ -2094,6 +2112,45 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     }
     var banner = document.getElementById('gpsStatusBanner');
     if (banner) banner.classList.add('hidden');
+  }
+
+  function applyArrivalByCoords(lat, lng) {
+    if (!currentUser || !db || !Array.isArray(db.orders)) return false;
+    var changed = false;
+    db.orders.forEach(function(o) {
+      if (o.status === 'go' && o.lat != null && o.lng != null && (isAdmin() || o.driverId === currentUser.id)) {
+        if (haversineMeters(lat, lng, Number(o.lat), Number(o.lng)) <= AUTO_ARRIVE_RADIUS_M) {
+          o.status = 'work';
+          changed = true;
+          showToast('📍 현장 도착 감지! [' + o.vehicle + '] 작업 중으로 자동 전환됨');
+        }
+      }
+    });
+    if (changed) {
+      saveDB();
+      renderAll();
+      updateGpsWatchState();
+    }
+    return changed;
+  }
+
+  function checkAutoArrivalOnResume() {
+    if (!currentUser || isCheckingArrival || !navigator.geolocation || !db || !Array.isArray(db.orders)) return;
+    var hasActiveGo = db.orders.some(function(o) {
+      return o.status === 'go' && o.lat != null && o.lng != null && (isAdmin() || o.driverId === currentUser.id);
+    });
+    if (!hasActiveGo) return;
+    isCheckingArrival = true;
+    navigator.geolocation.getCurrentPosition(
+      function(pos) {
+        isCheckingArrival = false;
+        applyArrivalByCoords(pos.coords.latitude, pos.coords.longitude);
+      },
+      function() {
+        isCheckingArrival = false;
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 10000 }
+    );
   }
 
   function updateGpsWatchState() {
@@ -2105,23 +2162,13 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     if (gpsWatchId !== null) return;
     try {
       gpsWatchId = navigator.geolocation.watchPosition(function(pos) {
-        var lat = pos.coords.latitude, lng = pos.coords.longitude, changed = false;
         if (banner) {
           banner.style.background = '#eff6ff';
           banner.style.borderColor = '#bfdbfe';
           banner.style.color = '#1e40af';
-          banner.textContent = '📍 GPS 위치 감지 중: 배차지 반경 150m 이내 도착 시 자동으로 \'작업 중\'으로 변경됩니다.';
+          banner.textContent = '📍 GPS 위치 감지 중: 배차지 반경 ' + AUTO_ARRIVE_RADIUS_M + 'm 이내 도착 시 자동으로 \'작업 중\'으로 변경됩니다.';
         }
-        db.orders.forEach(function(o) {
-          if (o.status === 'go' && o.lat != null && o.lng != null && (isAdmin() || o.driverId === currentUser.id)) {
-            if (haversineMeters(lat, lng, o.lat, o.lng) <= 150) {
-              o.status = 'work';
-              changed = true;
-              showToast('현장 도착 감지! [' + o.vehicle + '] 작업 중으로 변경됨');
-            }
-          }
-        });
-        if (changed) { saveDB(); renderAll(); updateGpsWatchState(); }
+        applyArrivalByCoords(pos.coords.latitude, pos.coords.longitude);
       }, function() {
         if (banner) {
           banner.style.background = '#fef2f2';
@@ -2132,6 +2179,22 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
       }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 });
     } catch (e) {}
   }
+
+  // 화면 켜짐 / 내비게이션 앱 복귀 / 포커스 / 주기적 체크
+  document.addEventListener('visibilitychange', function() {
+    if (document.visibilityState === 'visible') {
+      clearPushNotifications();
+      checkAutoArrivalOnResume();
+    }
+  });
+  window.addEventListener('focus', function() {
+    checkAutoArrivalOnResume();
+  });
+  setInterval(function() {
+    if (document.visibilityState === 'visible') {
+      checkAutoArrivalOnResume();
+    }
+  }, 20000);
 
   /* ==================== 1. 배차현황 ==================== */
   window.toggleOrderFilter = function(f) { orderFilter = (orderFilter === f) ? 'all' : f; renderOrders(); };
@@ -2231,7 +2294,7 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
         }
       }
 
-      return '<div class="order-card">' +
+      return '<div class="order-card" data-order-id="' + esc(o.id) + '">' +
         '<div class="order-top">' +
           '<div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">' +
             statusBadgeHtml(o.status) +
@@ -2267,12 +2330,15 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     renderAll();
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
-        function() { updateGpsWatchState(); },
+        function(pos) {
+          applyArrivalByCoords(pos.coords.latitude, pos.coords.longitude);
+          updateGpsWatchState();
+        },
         function() { showToast('위치 권한을 허용하면 목적지 도착 시 자동으로 작업 중으로 변경됩니다.'); updateGpsWatchState(); },
         { enableHighAccuracy: true, timeout: 10000 }
       );
     }
-    showToast('오더를 수락했습니다. (이동 중 · 도착 자동 감지)');
+    showToast('오더를 수락했습니다. (이동 중 · 반경 200m 도착 자동 감지)');
   };
 
   window.cancelAcceptOrder = function(id) {
@@ -3386,10 +3452,7 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', function(ev) {
         if (ev.data && ev.data.type === 'OPEN_TAB') {
-          if (ev.data.tab) switchTab(ev.data.tab);
-          if (ev.data.orderId && ev.data.tab === 'orders') {
-            setTimeout(function() { openDetail(ev.data.orderId); }, 150);
-          }
+          handleNotificationNavigation(ev.data.tab, ev.data.orderId);
         }
       });
     }
@@ -3401,14 +3464,16 @@ const KAKAO_REST_API_KEY = "4715cb2b1030b90f9706a9433e9b0d4a";
         if (found && (found.role === 'admin' || found.status === 'approved')) {
           currentUser = found; enterApp();
 
-          // 알림 클릭으로 앱이 새로 열린 경우 해당 탭/오더로 이동
+          // 알림 클릭으로 앱이 새로 열린 경우 해당 탭/오더로 이동 후 쿼리 정리
           try {
             var params = new URLSearchParams(location.search);
             var tabParam = params.get('tab');
             var orderParam = params.get('orderId');
-            if (tabParam) switchTab(tabParam);
-            if (orderParam && tabParam === 'orders') {
-              setTimeout(function() { openDetail(orderParam); }, 200);
+            if (tabParam) {
+              setTimeout(function() {
+                handleNotificationNavigation(tabParam, orderParam);
+              }, 250);
+              window.history.replaceState({}, document.title, window.location.pathname);
             }
           } catch (e) {}
 
