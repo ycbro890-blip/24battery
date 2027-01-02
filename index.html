@@ -1109,6 +1109,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   var STORAGE_KEY = 'battery_jaengi_db_v1';
   var SESSION_KEY = 'battery_jaengi_session_v1';
   var DEVICE_ID_KEY = 'battery_jaengi_device_id_v1';
+  var PENDING_NOTI_KEY = 'battery_jaengi_pending_noti_v1';
   var AUTO_ARRIVE_RADIUS_M = 200;
   var BRANDS = ['한국', '쏠라이트'];
   var SPECS = ['MF 40', 'MF 60', 'MF 80', 'MF 90', 'MF 100', '대형 140', '대형 150', '대형 170', '대형 200', '대형 250', 'DIN80', 'AGM70'];
@@ -1135,6 +1136,24 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   var ccCurrentBank = '';
   var orderBatteryItems = [];
   var modalHistoryStack = [];
+
+  function savePendingNotification(tab, orderId) {
+    if (!tab && !orderId) return;
+    try {
+      sessionStorage.setItem(PENDING_NOTI_KEY, JSON.stringify({ tab: tab || 'orders', orderId: orderId || '', ts: Date.now() }));
+    } catch (e) {}
+  }
+
+  function consumePendingNotification() {
+    try {
+      var raw = sessionStorage.getItem(PENDING_NOTI_KEY);
+      if (!raw) return null;
+      sessionStorage.removeItem(PENDING_NOTI_KEY);
+      var parsed = JSON.parse(raw);
+      if (parsed && Date.now() - (parsed.ts || 0) < 10 * 60 * 1000) return parsed;
+    } catch (e) {}
+    return null;
+  }
 
   function isKoreanOnlySpec(spec) {
     var s = String(spec || '').trim();
@@ -1667,9 +1686,24 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     return formatOrderSpecText(o);
   }
   function handleNotificationNavigation(tabName, orderId) {
-    if (!tabName) return;
-    switchTab(tabName);
-    if (orderId && tabName === 'orders') {
+    var targetTab = tabName || 'orders';
+    if (!currentUser || !db || !Array.isArray(db.orders)) {
+      savePendingNotification(targetTab, orderId);
+      return;
+    }
+
+    var targetOrder = orderId ? db.orders.find(function(o) { return o && o.id === orderId; }) : null;
+    if (targetOrder && targetOrder.status === 'done' && !isTodayDoneOrder(targetOrder, todayStr())) {
+      targetTab = 'calendar';
+      calSelectedDate = targetOrder.doneDate || targetOrder.createdDate || '';
+      calSelectedDriverId = '';
+    } else if (targetTab === 'orders' && orderId) {
+      orderFilter = 'all';
+    }
+
+    switchTab(targetTab);
+
+    if (orderId) {
       setTimeout(function() {
         var orderEl = document.querySelector('[data-order-id="' + orderId + '"]');
         if (orderEl) {
@@ -1678,7 +1712,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
           orderEl.style.boxShadow = '0 0 0 3px #f59e0b';
           setTimeout(function() { orderEl.style.boxShadow = ''; }, 2500);
         }
-        openDetail(orderId);
+        if (targetOrder) openDetail(orderId);
       }, 220);
     }
   }
@@ -1816,6 +1850,10 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
               var isEditingInput = activeEl && activeEl.classList && (activeEl.classList.contains('price-input') || activeEl.classList.contains('inv-count-input'));
               if (currentUser && !isEditingInput) renderAll();
               if (currentUser) {
+                var pendingNoti = consumePendingNotification();
+                if (pendingNoti) {
+                  setTimeout(function() { handleNotificationNavigation(pendingNoti.tab, pendingNoti.orderId); }, 150);
+                }
                 notifyQueue.forEach(function(n) {
                   if (n.tab === 'drivers' && !hasPerm('approveDriver')) return;
                   showAppNotification(n.title, n.body, n.tab, n.orderId, n.sound, true);
@@ -1949,6 +1987,10 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     if (!hasPerm('approveDriver') && currentTab === 'drivers') currentTab = 'orders';
     if (currentTab === 'jump' && !hasPerm('editJump')) currentTab = 'orders';
     switchTab(currentTab); renderAll(); updateGpsWatchState(); checkAutoArrivalOnResume(); initFcmPushToken(); clearPushNotifications();
+    var pendingNoti = consumePendingNotification();
+    if (pendingNoti) {
+      setTimeout(function() { handleNotificationNavigation(pendingNoti.tab, pendingNoti.orderId); }, 150);
+    }
   }
   window.switchTab = function(tab) {
     if (!hasPerm('approveDriver') && tab === 'drivers') tab = 'orders';
@@ -2577,9 +2619,21 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   }
 
   document.addEventListener('DOMContentLoaded', function() {
+    try {
+      var params = new URLSearchParams(location.search);
+      var qTab = params.get('tab');
+      var qOrderId = params.get('orderId');
+      if (qTab || qOrderId) savePendingNotification(qTab || 'orders', qOrderId || '');
+    } catch (e) {}
+
     loadDB(); markCarriedUnacceptedAtMidnight(); scheduleMidnightCarryCheck(); loadSoundSettings(); initNotificationServiceWorker(); initFirebaseSync();
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.addEventListener('message', function(ev) { if (ev.data && ev.data.type === 'OPEN_TAB') handleNotificationNavigation(ev.data.tab, ev.data.orderId); });
+      navigator.serviceWorker.addEventListener('message', function(ev) {
+        if (ev.data && ev.data.type === 'OPEN_TAB') {
+          savePendingNotification(ev.data.tab, ev.data.orderId);
+          handleNotificationNavigation(ev.data.tab, ev.data.orderId);
+        }
+      });
     }
     try {
       var raw = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
