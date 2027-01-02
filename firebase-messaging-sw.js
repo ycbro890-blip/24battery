@@ -13,16 +13,23 @@ firebase.initializeApp({
 var messaging = firebase.messaging();
 
 messaging.onBackgroundMessage(function(payload) {
-  var n = (payload && payload.notification) || {};
   var d = (payload && payload.data) || {};
+  var n = (payload && payload.notification) || {};
+
+  if (!d.title && !d.body && n.title) {
+    return;
+  }
+
   var title = d.title || n.title || '⚡ 빳데리쟁이 알림';
   var body = d.body || n.body || '';
+  var dedupeTag = d.tag || (d.orderId ? ('order-' + d.orderId + '-' + (d.eventKey || 'ev')) : 'bbattery-alert');
+
   var options = {
     body: body,
     icon: './icon-192.png',
     badge: './badge-96.png',
     vibrate: [400, 120, 400],
-    tag: 'bbattery-single-alert',
+    tag: dedupeTag,
     renotify: true,
     requireInteraction: true,
     data: {
@@ -39,6 +46,7 @@ self.addEventListener('notificationclick', function(event) {
   var targetTab = data.targetTab || 'orders';
   var orderId = data.orderId || '';
   var targetUrl = new URL('./', self.location.origin).href;
+  var urlWithParams = targetUrl + '?tab=' + encodeURIComponent(targetTab) + (orderId ? '&orderId=' + encodeURIComponent(orderId) : '');
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(clientList) {
@@ -51,7 +59,6 @@ self.addEventListener('notificationclick', function(event) {
         }
       }
       if (clients.openWindow) {
-        var urlWithParams = targetUrl + '?tab=' + encodeURIComponent(targetTab) + (orderId ? '&orderId=' + encodeURIComponent(orderId) : '');
         return clients.openWindow(urlWithParams);
       }
     })
