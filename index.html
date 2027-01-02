@@ -62,7 +62,7 @@
     --muted: #64748b;
   }
 
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
     margin: 0; padding: 0;
     font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
@@ -2322,13 +2322,18 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     if (status === 'work') return '<span class="badge b-work">작업 중</span>';
     return '<span class="badge b-done">완료</span>';
   }
+  function isTodayDoneOrder(o, today) {
+    if (!o || o.status !== 'done') return false;
+    if (o.doneDate) return o.doneDate === today;
+    return o.createdDate === today;
+  }
 
   function renderOrders() {
     var t = todayStr(), cntWait = 0, cntActive = 0, cntDone = 0, cntToday = 0;
     db.orders.forEach(function(o) {
       if (o.status === 'wait') cntWait++;
       else if (o.status === 'go' || o.status === 'work') cntActive++;
-      else if (o.status === 'done') cntDone++;
+      else if (isTodayDoneOrder(o, t)) cntDone++;
       if (o.createdDate === t) cntToday++;
     });
     document.getElementById('statWait').textContent = cntWait;
@@ -2343,7 +2348,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       if (o.carriedOver === true && o.status === 'done') return false;
       if (orderFilter === 'wait') return o.status === 'wait';
       if (orderFilter === 'active') return o.status === 'go' || o.status === 'work';
-      if (orderFilter === 'done') return o.status === 'done';
+      if (orderFilter === 'done') return isTodayDoneOrder(o, t);
       if (orderFilter === 'today') return o.createdDate === t || (o.status === 'wait' && (!o.createdDate || o.createdDate < t));
       return true;
     });
@@ -2679,7 +2684,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       } else {
         obj.id = 'ORD-' + Date.now().toString().slice(-4); obj.status = 'wait'; obj.createdBy = currentUser ? currentUser.id : ''; obj.driverId = '';
         obj.scrapReturned = false; obj.scrapCollected = false; obj.stockDeducted = false; obj.createdDate = todayStr(); obj.createdTime = nowTimeStr();
-        obj.acceptedTime = ''; obj.doneTime = ''; obj.photos = [];
+        obj.acceptedTime = ''; obj.doneDate = ''; obj.doneTime = ''; obj.photos = [];
         db.orders.unshift(obj);
         saveDB();
         enqueueServerPush('newOrder', '🔔 새 오더 등록', formatOrderNotifyBody(obj), 'orders', obj.id, 'all');
@@ -2701,7 +2706,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   };
   window.cleanupOldDoneOrders = function() {
     var t = todayStr(), before = db.orders.length;
-    db.orders = db.orders.filter(function(o) { return !(o.status === 'done' && o.createdDate !== t); });
+    db.orders = db.orders.filter(function(o) { return !(o.status === 'done' && !isTodayDoneOrder(o, t)); });
     saveDB(); renderAll(); showToast('이전 완료건 ' + (before - db.orders.length) + '건이 정리되었습니다.');
   };
   window.openDetail = function(id) {
@@ -2779,7 +2784,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       var feeSel = document.getElementById('ccScrapFeeSelect'), feeVal = feeSel ? (Number(feeSel.value) || 0) : 0;
       o.scrapFee = feeVal; o.scrapFeeLabel = (feeSel && feeVal > 0 && feeSel.selectedIndex > 0) ? feeSel.options[feeSel.selectedIndex].text.split(' (+')[0] : '';
     } else { o.scrapFee = 0; o.scrapFeeLabel = ''; }
-    o.status = 'done'; o.doneTime = nowTimeStr(); if (!o.driverId) o.driverId = currentUser.id;
+    o.status = 'done'; o.doneDate = todayStr(); o.doneTime = nowTimeStr(); if (!o.driverId) o.driverId = currentUser.id;
     if (o.type === '배터리 교체' && !o.stockDeducted) { getOrderBatteryList(o).forEach(function(b) { deductStockForSpec(b.num || b.spec, b.qty); }); o.stockDeducted = true; }
     if (pendingCompletePhotos.length) { o.photos = (o.photos || []).concat(pendingCompletePhotos); pendingCompletePhotos = []; }
     saveDB();
@@ -2913,7 +2918,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     for (var i = 0; i < firstDay; i++) gridHtml += '<div class="cal-day empty"></div>';
     for (var day = 1; day <= lastDate; day++) {
       var ds = calYear + '-' + pad2(calMonth + 1) + '-' + pad2(day);
-      var cnt = db.orders.filter(function(o) { return o.status === 'done' && o.createdDate === ds && (isAdmin() || o.driverId === currentUser.id); }).length;
+      var cnt = db.orders.filter(function(o) { return o.status === 'done' && (o.doneDate || o.createdDate) === ds && (isAdmin() || o.driverId === currentUser.id); }).length;
       gridHtml += '<div class="cal-day' + (ds === t ? ' today' : '') + (ds === calSelectedDate ? ' selected' : '') + '" onclick="selectCalDate(\'' + ds + '\')"><span>' + day + '</span>' + (cnt > 0 ? '<span class="cal-dot">' + cnt + '건</span>' : '') + '</div>';
     }
     document.getElementById('calGrid').innerHTML = gridHtml;
@@ -2922,7 +2927,8 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     document.getElementById('calFilterInfo').textContent = infoParts.join(' · ');
     var doneOrders = db.orders.filter(function(o) {
       if (o.status !== 'done') return false;
-      if (calSelectedDate && o.createdDate !== calSelectedDate) return false;
+      var effectiveDate = o.doneDate || o.createdDate;
+      if (calSelectedDate && effectiveDate !== calSelectedDate) return false;
       if (!isAdmin() && o.driverId !== currentUser.id) return false;
       if (isAdmin() && calSelectedDriverId && o.driverId !== calSelectedDriverId) return false;
       return true;
@@ -2932,7 +2938,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     document.getElementById('sumMargin').textContent = fmtWon(doneOrders.reduce(function(acc, o) { return acc + calcOrderMargin(o); }, 0));
     var drivers = db.users.filter(function(u) { return u.role === 'driver' && (isAdmin() || u.id === currentUser.id); });
     document.getElementById('driverStatsList').innerHTML = drivers.map(function(d) {
-      var dDone = db.orders.filter(function(o) { return o.status === 'done' && o.driverId === d.id && (!calSelectedDate || o.createdDate === calSelectedDate); });
+      var dDone = db.orders.filter(function(o) { return o.status === 'done' && o.driverId === d.id && (!calSelectedDate || (o.doneDate || o.createdDate) === calSelectedDate); });
       var dSales = dDone.reduce(function(acc, o) { return acc + (Number(o.amount) || 0); }, 0);
       var dMargin = dDone.reduce(function(acc, o) { return acc + calcOrderMargin(o); }, 0);
       var isSel = isAdmin() && calSelectedDriverId === d.id;
@@ -2942,7 +2948,8 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
         '<div style="margin-top:4px; font-size:12.5px; font-weight:800;">매출 ' + fmtWon(dSales) + ' · <span style="color:var(--emerald);">마진 ' + fmtWon(dMargin) + '</span></div></div>';
     }).join('') || '<div class="muted">표시할 기사 실적이 없습니다.</div>';
     var listOrders = db.orders.filter(function(o) {
-      if (calSelectedDate && o.createdDate !== calSelectedDate) return false;
+      var effectiveDate = o.doneDate || o.createdDate;
+      if (calSelectedDate && effectiveDate !== calSelectedDate) return false;
       if (isAdmin()) {
         if (calSelectedDriverId && o.driverId !== calSelectedDriverId) return false;
         return true;
@@ -2955,7 +2962,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     document.getElementById('calOrdersList').innerHTML = listOrders.length
       ? listOrders.map(function(o) {
           return '<div class="order-card" style="margin-bottom:8px; cursor:pointer;" onclick="openDetail(\'' + o.id + '\')">' +
-            '<div class="order-top"><div style="display:flex; gap:5px; align-items:center;">' + statusBadgeHtml(o.status) + '<span class="badge b-type">' + esc(o.type) + '</span></div><span class="muted">' + esc(o.createdDate) + ' ' + esc(o.acceptedTime || o.createdTime || '') + (o.doneTime ? ' ~ ' + esc(o.doneTime) : '') + '</span></div>' +
+            '<div class="order-top"><div style="display:flex; gap:5px; align-items:center;">' + statusBadgeHtml(o.status) + '<span class="badge b-type">' + esc(o.type) + '</span></div><span class="muted">' + esc(o.doneDate || o.createdDate) + ' ' + esc(o.acceptedTime || o.createdTime || '') + (o.doneTime ? ' ~ ' + esc(o.doneTime) : '') + '</span></div>' +
             '<div class="order-title">' + esc(o.vehicle) + ' · ' + esc(formatOrderSpecText(o)) + '</div>' +
             '<div class="order-meta"><div>📍 ' + esc(o.address) + '</div><div>📞 ' + esc(o.phone) + ' · 결제: ' + esc(o.payment) + '</div></div>' +
             '<div class="order-price-row"><span style="color:var(--emerald); font-weight:800;">마진 ' + fmtWon(calcOrderMargin(o)) + '</span><span class="order-amount">' + fmtWon(o.amount) + '</span></div></div>';
@@ -3153,7 +3160,6 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     if (hasPerm('approveDriver')) renderDrivers();
     if (isAdmin()) renderScrapFeeItems();
   }
-
 
   function markCarriedUnacceptedAtMidnight() {
     if (!db || !Array.isArray(db.orders)) return false;
