@@ -297,18 +297,21 @@
   .act-del { background: var(--red-light); color: var(--red); border-color: #fecaca !important; }
 
   .inv-item {
-    display: flex; align-items: center; justify-content: space-between;
     background: #fff; border: 1px solid var(--border); border-radius: 12px;
-    padding: 10px 12px; margin-bottom: 8px;
+    padding: 11px 12px; margin-bottom: 8px;
   }
-  .inv-spec { font-size: 14px; font-weight: 800; color: var(--navy); }
-  .inv-ctrl { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+  .inv-ctrl { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
   .inv-btn {
     width: 30px; height: 30px; border-radius: 8px;
     border: 1px solid #cbd5e1; background: #f8fafc;
     font-size: 16px; font-weight: 800; color: var(--navy); cursor: pointer;
   }
-  .inv-count { min-width: 28px; text-align: center; font-size: 15px; font-weight: 900; }
+  .inv-count-input {
+    width: 60px; height: 30px; text-align: center;
+    border: 1.5px solid #cbd5e1; border-radius: 8px;
+    font-size: 14px; font-weight: 900; color: var(--navy); background: #fff;
+  }
+  .inv-count-input:focus { outline: none; border-color: var(--blue); background: var(--blue-light); }
   .inv-mini-btn {
     padding: 4px 7px; border-radius: 6px; font-size: 11px; font-weight: 700;
     border: 1px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer;
@@ -318,6 +321,10 @@
   .price-card {
     background: #fff; border: 1px solid var(--border); border-radius: 13px;
     padding: 12px; margin-bottom: 10px;
+  }
+  .price-card.highlighted {
+    border-color: var(--blue);
+    box-shadow: 0 0 0 2px rgba(37,99,235,0.2);
   }
   .price-grid {
     display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px;
@@ -627,7 +634,7 @@
       <div class="row-between">
         <div>
           <div class="card-title" style="margin:0;">재고 & 폐배터리 반납 현황</div>
-          <div class="muted">배터리 교체 완료 시 선택한 수량만큼 재고 자동 차감 (점프 작업 제외)</div>
+          <div class="muted">숫자를 눌러 직접 입력하거나 +/-로 수정하세요 (교체 완료 시 자동 차감)</div>
         </div>
         <div style="text-align:right;">
           <div class="muted">폐배터리 반납 합계</div>
@@ -1057,7 +1064,7 @@
       <div class="row-between" style="flex-wrap:wrap; gap:8px;">
         <div>
           <div style="font-size:13px; font-weight:800; color:#1e3a8a;">📲 백그라운드 팝업 알림 & 이중 울림 방지</div>
-          <div class="muted" id="pushStatusText" style="color:#334155;">앱이 켜져 있을 때는 앱 알림음/음성만 울리고, 백그라운드에서만 푸시 알림이 뜹니다. (폰 설정에서 앱 알림 소리를 '무음'으로 두면 카톡처럼 앱 설정음만 들립니다.)</div>
+          <div class="muted" id="pushStatusText" style="color:#334155;">앱이 켜져 있을 때는 앱 알림음/음성만 울리고, 백그라운드에서만 푸시 알림이 뜹니다.</div>
         </div>
         <div style="display:flex; gap:6px;">
           <button type="button" class="btn btn-primary btn-sm" onclick="requestPopupNotificationPermission()">알림 허용</button>
@@ -1067,68 +1074,10 @@
     </div>
 
     <div class="muted" style="margin-bottom:8px;">
-      각 작업 상황별로 알림음 사용 여부와 소리(고출력 사이렌·음성 TTS·기본음 또는 내 파일 MP3/WAV)를 따로 설정할 수 있습니다.
+      각 작업 상황별로 알림음 사용 여부와 소리를 설정할 수 있습니다.
     </div>
     <div id="soundSettingsList"></div>
     <button type="button" class="btn btn-primary btn-block" style="margin-top:8px;" onclick="closeModal('settingsModal')">닫기</button>
-  </div>
-</div>
-
-<div id="driverEditModal" class="modal-backdrop hidden" onclick="if(event.target===this) closeModal('driverEditModal')">
-  <div class="modal-sheet">
-    <div class="modal-head">
-      <h3>기사 가입정보 · 권한 수정</h3>
-      <button type="button" class="modal-close" onclick="closeModal('driverEditModal')">✕</button>
-    </div>
-    <form id="driverEditForm" onsubmit="saveDriverEdit(event)">
-      <input type="hidden" id="deOrigId">
-      <div class="form-group">
-        <label class="form-label" for="deName">이름 (기사명) *</label>
-        <input id="deName" class="form-control" type="text" required>
-      </div>
-      <div class="form-group">
-        <label class="form-label" for="dePhone">연락처 *</label>
-        <input id="dePhone" class="form-control" type="tel" required>
-      </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <div class="form-group">
-          <label class="form-label" for="deId">아이디 *</label>
-          <input id="deId" class="form-control" type="text" required autocomplete="off">
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="dePw">비밀번호 *</label>
-          <input id="dePw" class="form-control" type="text" required autocomplete="off">
-        </div>
-      </div>
-      <div class="form-group">
-        <label class="form-label" for="deBank">정산 계좌</label>
-        <input id="deBank" class="form-control" type="text" placeholder="예: 신한 110-123-456789 (예금주: 김철수)">
-      </div>
-      <div class="form-group" id="dePermsWrap" style="background:#f8fafc; border:1px solid var(--border); border-radius:10px; padding:10px 12px;">
-        <label class="form-label" style="margin-bottom:8px;">기사 권한 설정</label>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:13px; color:#1e293b;">
-          <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:700; color:var(--blue);">
-            <input type="checkbox" id="dePermAdmin"> 관리자 권한
-          </label>
-          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
-            <input type="checkbox" id="dePermInv"> 재고수정 권한
-          </label>
-          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
-            <input type="checkbox" id="dePermPrice"> 단가수정 권한
-          </label>
-          <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
-            <input type="checkbox" id="dePermJump"> 점프단가수정 권한
-          </label>
-          <label style="display:flex; align-items:center; gap:6px; cursor:pointer; grid-column:1 / -1;">
-            <input type="checkbox" id="dePermApprove"> 기사승인 권한
-          </label>
-        </div>
-      </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px;">
-        <button type="button" class="btn btn-outline" onclick="closeModal('driverEditModal')">취소</button>
-        <button type="submit" class="btn btn-primary">저장하기</button>
-      </div>
-    </form>
   </div>
 </div>
 
@@ -1433,7 +1382,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     if (!el) return;
     if (!popupNotifyEnabled) { el.textContent = '🔕 팝업 알림이 해제되어 있습니다.'; el.style.color = '#64748b'; return; }
     if (!('Notification' in window)) { el.textContent = '✅ 앱 내 상단 팝업 알림 활성 (중복 벨소리 없음)'; el.style.color = '#047857'; }
-    else if (Notification.permission === 'granted') { el.textContent = '✅ 팝업 허용됨 · 앱 활성 시 앱 설정음만 울립니다. (백그라운드 중복 방지는 폰 알림음 무음 권장)'; el.style.color = '#047857'; }
+    else if (Notification.permission === 'granted') { el.textContent = '✅ 팝업 허용됨 · 앱 활성 시 앱 설정음만 울립니다.'; el.style.color = '#047857'; }
     else if (Notification.permission === 'denied') { el.textContent = '⚠️ 시스템 알림 차단됨 · 앱 내 팝업/알림음은 동작합니다.'; el.style.color = '#b91c1c'; }
     else { el.textContent = '✅ 앱 내 팝업 활성 · [알림 허용]으로 백그라운드 푸시를 켜세요.'; el.style.color = '#047857'; }
   }
@@ -1862,7 +1811,8 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
                 currentUser = updatedUser;
               }
               var activeEl = document.activeElement;
-              if (currentUser && !(activeEl && activeEl.classList && activeEl.classList.contains('price-input'))) renderAll();
+              var isEditingInput = activeEl && activeEl.classList && (activeEl.classList.contains('price-input') || activeEl.classList.contains('inv-count-input'));
+              if (currentUser && !isEditingInput) renderAll();
               if (currentUser) {
                 notifyQueue.forEach(function(n) {
                   if (n.tab === 'drivers' && !hasPerm('approveDriver')) return;
@@ -2250,6 +2200,9 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   window.openDetail = function(id) {
     var o = db.orders.find(function(x) { return x.id === id; }); if (!o) return;
     var drv = o.driverId ? getUserById(o.driverId) : null;
+    var photosHtml = (o.photos && o.photos.length)
+      ? '<div class="photo-grid" style="margin-top:8px;">' + o.photos.map(function(p) { return '<div class="photo-thumb" onclick="openImgZoom(\'' + p.dataUrl + '\',\'' + esc(p.kind || '') + '\')"><img src="' + p.dataUrl + '"><div class="photo-cap">' + esc(p.kind || '') + '</div></div>'; }).join('') + '</div>'
+      : '';
     document.getElementById('detailContent').innerHTML =
       '<div class="detail-row"><span class="k">상태</span><span class="v">' + statusBadgeHtml(o.status) + '</span></div>' +
       '<div class="detail-row"><span class="k">차량/장비</span><span class="v">' + esc(o.vehicle) + '</span></div>' +
@@ -2257,11 +2210,11 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       '<div class="detail-row"><span class="k">연락처</span><span class="v">' + esc(o.phone) + '</span></div>' +
       '<div class="detail-row"><span class="k">주소</span><span class="v">' + esc(o.address) + '</span></div>' +
       '<div class="detail-row"><span class="k">담당 기사</span><span class="v">' + esc(drv ? drv.name : '미배정') + '</span></div>' +
-      '<div class="detail-row"><span class="k">결제/금액</span><span class="v">' + esc(o.payment) + ' · ' + fmtWon(o.amount) + '</span></div>';
+      '<div class="detail-row"><span class="k">결제/금액</span><span class="v">' + esc(o.payment) + ' · ' + fmtWon(o.amount) + '</span></div>' +
+      photosHtml;
     document.getElementById('detailModal').classList.remove('hidden'); pushModalHistory('detailModal');
   };
   window.openContactModal = function(id) { var o = db.orders.find(function(x) { return x.id === id; }); if (!o) return; document.getElementById('contactVehicleText').textContent = o.vehicle; document.getElementById('contactPhoneText').textContent = o.phone; document.getElementById('contactCallLink').href = 'tel:' + o.phone.replace(/[^0-9+]/g, ''); document.getElementById('contactSmsLink').href = 'sms:' + encodeURIComponent(o.phone); document.getElementById('contactModal').classList.remove('hidden'); pushModalHistory('contactModal'); };
-  window.openDriverContactModal = function(driverId) { var d = getUserById(driverId); if (!d) return; document.getElementById('contactVehicleText').textContent = '기사 · ' + d.name; document.getElementById('contactPhoneText').textContent = d.phone; document.getElementById('contactCallLink').href = 'tel:' + d.phone.replace(/[^0-9+]/g, ''); document.getElementById('contactSmsLink').href = 'sms:' + encodeURIComponent(d.phone); document.getElementById('contactModal').classList.remove('hidden'); pushModalHistory('contactModal'); };
   window.copyCurrentContactPhone = function() { copyText(document.getElementById('contactPhoneText').textContent || ''); };
   window.openNaviModal = function(id) { var o = db.orders.find(function(x) { return x.id === id; }); if (!o) return; document.getElementById('naviAddressText').textContent = o.address; copyText(o.address); var enc = encodeURIComponent(o.address); document.getElementById('naviTmapLink').href = 'tmap://search?name=' + enc; document.getElementById('naviKakaoLink').href = 'kakaomap://search?q=' + enc; document.getElementById('naviNaverLink').href = 'nmap://search?query=' + enc; document.getElementById('naviModal').classList.remove('hidden'); pushModalHistory('naviModal'); };
   window.onNaviAppClick = function(name) { showToast(name + ' 실행'); };
@@ -2304,15 +2257,47 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     syncInvMeta(); var canEdit = hasPerm('editPrice'), dis = canEdit ? '' : ' disabled';
     document.getElementById('jumpPriceSummaryList').innerHTML = '<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">' + (db.jumpItems || []).map(function(i) { return '<div style="background:#f8fafc;border:1px solid var(--border);border-radius:9px;padding:8px 10px;display:flex;justify-content:space-between;"><span style="font-size:12px;">' + esc(i.label) + '</span><strong style="color:var(--blue);">' + fmtWon(i.price) + '</strong></div>'; }).join('') + '</div>';
     var keys = Object.keys(db.prices || {});
-    var sel = document.getElementById('priceSpecFilter'); if (sel) sel.innerHTML = '<option value="">전체 규격 보기</option>' + keys.map(function(s) { return '<option value="' + esc(s) + '"' + (highlightedPriceSpec === s ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('');
-    document.getElementById('priceList').innerHTML = keys.map(function(spec) {
-      var p = db.prices[spec] || { buyPrice: 0, depositPrice: 0, sellPrice: 0 }, margin = (Number(p.sellPrice) || 0) - (Number(p.depositPrice) || 0);
-      return '<div class="price-card" id="priceCard-' + esc(spec) + '"><div class="row-between"><strong>' + esc(spec) + '</strong><span class="margin-badge" id="marginBadge-' + esc(spec) + '">마진 ' + fmtWon(margin) + '</span></div><div class="price-grid"><div><label>매입가</label><input class="price-input" type="number" value="' + p.buyPrice + '"' + dis + ' oninput="updatePrice(\'' + esc(spec) + '\',\'buyPrice\',this.value)"></div><div><label>입금가</label><input class="price-input" type="number" value="' + p.depositPrice + '"' + dis + ' oninput="updatePrice(\'' + esc(spec) + '\',\'depositPrice\',this.value)"></div><div><label>판매가</label><input class="price-input" type="number" value="' + p.sellPrice + '"' + dis + ' oninput="updatePrice(\'' + esc(spec) + '\',\'sellPrice\',this.value)"></div></div></div>';
+    var sel = document.getElementById('priceSpecFilter');
+    if (sel) {
+      sel.innerHTML = '<option value="">전체 규격 보기</option>' + keys.map(function(s) {
+        return '<option value="' + esc(s) + '"' + (highlightedPriceSpec === s ? ' selected' : '') + '>' + esc(s) + '</option>';
+      }).join('');
+    }
+    var visibleKeys = highlightedPriceSpec ? keys.filter(function(k) { return k === highlightedPriceSpec; }) : keys;
+    document.getElementById('priceList').innerHTML = visibleKeys.map(function(spec) {
+      var p = db.prices[spec] || { buyPrice: 0, depositPrice: 0, sellPrice: 0 };
+      var margin = (Number(p.sellPrice) || 0) - (Number(p.depositPrice) || 0);
+      var hlClass = highlightedPriceSpec === spec ? ' highlighted' : '';
+      return '<div class="price-card' + hlClass + '" id="priceCard-' + esc(spec) + '">' +
+        '<div class="row-between"><strong>' + esc(spec) + '</strong><span class="margin-badge" id="marginBadge-' + esc(spec) + '">마진 ' + fmtWon(margin) + '</span></div>' +
+        '<div class="price-grid">' +
+          '<div><label>매입가</label><input class="price-input" type="number" value="' + p.buyPrice + '"' + dis + ' oninput="updatePrice(\'' + esc(spec) + '\',\'buyPrice\',this.value)"></div>' +
+          '<div><label>입금가</label><input class="price-input" type="number" value="' + p.depositPrice + '"' + dis + ' oninput="updatePrice(\'' + esc(spec) + '\',\'depositPrice\',this.value)"></div>' +
+          '<div><label>판매가</label><input class="price-input" type="number" value="' + p.sellPrice + '"' + dis + ' oninput="updatePrice(\'' + esc(spec) + '\',\'sellPrice\',this.value)"></div>' +
+        '</div></div>';
     }).join('');
   }
-  window.updatePrice = function(spec, field, val) { if (!hasPerm('editPrice')) return; db.prices[spec][field] = Number(val) || 0; clearTimeout(priceSaveTimer); priceSaveTimer = setTimeout(saveDB, 600); };
+  window.updatePrice = function(spec, field, val) {
+    if (!hasPerm('editPrice')) return;
+    if (!db.prices[spec]) db.prices[spec] = { buyPrice: 0, depositPrice: 0, sellPrice: 0 };
+    db.prices[spec][field] = Number(val) || 0;
+    var badge = document.getElementById('marginBadge-' + spec);
+    if (badge) {
+      var margin = (Number(db.prices[spec].sellPrice) || 0) - (Number(db.prices[spec].depositPrice) || 0);
+      badge.textContent = '마진 ' + fmtWon(margin);
+    }
+    clearTimeout(priceSaveTimer);
+    priceSaveTimer = setTimeout(saveDB, 500);
+  };
   window.addPriceSpec = function() { if (!hasPerm('editPrice')) return; openInvInputModal('규격 추가', '새 규격명', '', 'MF 120', function(name) { var nk = normalizeSpecName(name); if (!db.prices[nk]) db.prices[nk] = { buyPrice: 0, depositPrice: 0, sellPrice: 0 }; saveDB(); renderPrices(); }); };
-  window.highlightPriceSpec = function(spec) { highlightedPriceSpec = spec || ''; renderPrices(); };
+  window.highlightPriceSpec = function(spec) {
+    highlightedPriceSpec = spec || '';
+    renderPrices();
+    if (highlightedPriceSpec) {
+      var card = document.getElementById('priceCard-' + highlightedPriceSpec);
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
 
   window.changeCalMonth = function(d) { calMonth += d; if (calMonth < 0) { calMonth = 11; calYear--; } if (calMonth > 11) { calMonth = 0; calYear++; } renderCalendar(); };
   window.selectCalDate = function(ds) { calSelectedDate = calSelectedDate === ds ? '' : ds; renderCalendar(); };
@@ -2342,10 +2327,14 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     document.getElementById('sumMargin').textContent = fmtWon(doneOrders.reduce(function(a, o) { return a + calcOrderMargin(o); }, 0));
     document.getElementById('driverStatsList').innerHTML = db.users.filter(function(u) { return u.role === 'driver' && (isAdmin() || u.id === currentUser.id); }).map(function(d) {
       var dDone = db.orders.filter(function(o) { return o.status === 'done' && o.driverId === d.id && (!calSelectedDate || (o.doneDate || o.createdDate) === calSelectedDate); });
-      return '<div class="driver-stat-row" onclick="selectCalDriver(\'' + d.id + '\')"><div class="row-between"><strong>' + esc(d.name) + '</strong><span>' + dDone.length + '건</span></div><div class="muted">' + esc(d.bank || '') + '</div></div>';
+      return '<div class="driver-stat-row' + (calSelectedDriverId === d.id ? ' selected' : '') + '" onclick="selectCalDriver(\'' + d.id + '\')"><div class="row-between"><strong>' + esc(d.name) + '</strong><span>' + dDone.length + '건</span></div><div class="muted">' + esc(d.bank || '') + '</div></div>';
     }).join('');
     document.getElementById('calOrdersList').innerHTML = doneOrders.map(function(o) { return '<div class="order-card" onclick="openDetail(\'' + o.id + '\')"><strong>' + esc(o.vehicle) + '</strong> · ' + fmtWon(o.amount) + '</div>'; }).join('') || '<div class="muted">내역 없음</div>';
-    document.getElementById('photoGalleryList').innerHTML = '<div class="muted">등록된 사진이 없습니다.</div>';
+    var photos = [];
+    doneOrders.forEach(function(o) { (o.photos || []).forEach(function(p) { photos.push({ url: p.dataUrl, cap: (o.vehicle || '') + ' · ' + (p.kind || '') }); }); });
+    document.getElementById('photoGalleryList').innerHTML = photos.length
+      ? '<div class="photo-grid">' + photos.map(function(p) { return '<div class="photo-thumb" onclick="openImgZoom(\'' + p.url + '\',\'' + esc(p.cap) + '\')"><img src="' + p.url + '"><div class="photo-cap">' + esc(p.cap) + '</div></div>'; }).join('') + '</div>'
+      : '<div class="muted">등록된 사진이 없습니다.</div>';
   }
 
   window.switchMenuSettingSubTab = function(sub) {
@@ -2365,7 +2354,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   window.addJumpItem = function() { openInvInputModal('점프 항목 추가', '항목명', '', '', function(l) { db.jumpItems.push({ key: 'j_' + Date.now(), label: l, price: 30000, isSurcharge: false }); saveDB(); renderJump(); }); };
   window.saveJumpSettings = function() { saveDB(); populateJumpSelect(); showToast('저장됨'); };
   function renderScrapFeeItems() {
-    document.getElementById('scrapFeeItemsList').innerHTML = (db.scrapFeeItems || []).map(function(item, idx) { return '<div class="catalog-row"><span style="flex:1;">' + esc(item.label) + '</span><strong>' + fmtWon(item.price) + '</strong></div>'; }).join('');
+    document.getElementById('scrapFeeItemsList').innerHTML = (db.scrapFeeItems || []).map(function(item) { return '<div class="catalog-row"><span style="flex:1;">' + esc(item.label) + '</span><strong>' + fmtWon(item.price) + '</strong></div>'; }).join('');
   }
   window.addScrapFeeItem = function() { openInvInputModal('미반납 항목 추가', '항목명', '', '', function(l) { db.scrapFeeItems.push({ label: l, price: 20000 }); saveDB(); renderScrapFeeItems(); }); };
   window.saveScrapFeeSettings = function() { saveDB(); showToast('저장됨'); };
@@ -2383,15 +2372,44 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   function copyText(txt) { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).catch(function() {}); showToast('복사되었습니다.'); }
   function renderInventory() {
     syncInvMeta();
+    var canEdit = hasPerm('editInv');
     document.getElementById('scrapTotalCount').textContent = db.orders.filter(function(o) { return o.scrapReturned; }).length + '개';
     document.getElementById('inventoryList').innerHTML = SPECS.map(function(spec) {
       var total = 0; BRANDS.forEach(function(b) { total += Number((db.inventory[b] || {})[spec]) || 0; });
       var open = selectedInvSpec === spec;
-      return '<div class="inv-item" style="display:block;" onclick="toggleInvSpec(\'' + esc(spec) + '\')"><div class="row-between"><strong>' + esc(spec) + '</strong><strong>총 ' + total + '개</strong></div>' + (open ? BRANDS.map(function(b) { var q = Number((db.inventory[b] || {})[spec]) || 0; return '<div class="row-between" style="margin-top:6px;"><span>' + esc(b) + '</span><div class="inv-ctrl"><button type="button" class="inv-btn" onclick="event.stopPropagation();changeStock(\'' + esc(b) + '\',\'' + esc(spec) + '\',-1)">−</button><span>' + q + '</span><button type="button" class="inv-btn" onclick="event.stopPropagation();changeStock(\'' + esc(b) + '\',\'' + esc(spec) + '\',1)">+</button></div></div>'; }).join('') : '') + '</div>';
+      return '<div class="inv-item" onclick="toggleInvSpec(\'' + esc(spec) + '\')">' +
+        '<div class="row-between"><strong>' + esc(spec) + '</strong><strong id="invTotal-' + esc(spec) + '">총 ' + total + '개</strong></div>' +
+        (open ? BRANDS.map(function(b) {
+          var q = Number((db.inventory[b] || {})[spec]) || 0;
+          return '<div class="row-between" style="margin-top:8px;" onclick="event.stopPropagation()">' +
+            '<span>' + esc(b) + '</span>' +
+            '<div class="inv-ctrl">' +
+              '<button type="button" class="inv-btn"' + (canEdit ? '' : ' disabled') + ' onclick="changeStock(\'' + esc(b) + '\',\'' + esc(spec) + '\',-1)">−</button>' +
+              '<input type="number" min="0" class="inv-count-input" value="' + q + '"' + (canEdit ? '' : ' disabled') + ' onchange="setStockExact(\'' + esc(b) + '\',\'' + esc(spec) + '\',this.value)">' +
+              '<button type="button" class="inv-btn"' + (canEdit ? '' : ' disabled') + ' onclick="changeStock(\'' + esc(b) + '\',\'' + esc(spec) + '\',1)">+</button>' +
+            '</div></div>';
+        }).join('') : '') +
+      '</div>';
     }).join('');
   }
   window.toggleInvSpec = function(s) { selectedInvSpec = selectedInvSpec === s ? '' : s; renderInventory(); };
-  window.changeStock = function(b, s, d) { if (!db.inventory[b]) db.inventory[b] = {}; db.inventory[b][s] = Math.max(0, (Number(db.inventory[b][s]) || 0) + d); saveDB(); renderInventory(); };
+  window.changeStock = function(b, s, d) {
+    if (!hasPerm('editInv')) return;
+    if (!db.inventory[b]) db.inventory[b] = {};
+    db.inventory[b][s] = Math.max(0, (Number(db.inventory[b][s]) || 0) + d);
+    saveDB(); renderInventory();
+  };
+  window.setStockExact = function(b, s, val) {
+    if (!hasPerm('editInv')) return;
+    if (!db.inventory[b]) db.inventory[b] = {};
+    var nextVal = Math.max(0, parseInt(val, 10) || 0);
+    db.inventory[b][s] = nextVal;
+    saveDB();
+    var total = 0; BRANDS.forEach(function(br) { total += Number((db.inventory[br] || {})[s]) || 0; });
+    var totalEl = document.getElementById('invTotal-' + s);
+    if (totalEl) totalEl.textContent = '총 ' + total + '개';
+    showToast(b + ' ' + s + ' 재고 ' + nextVal + '개로 저장됨');
+  };
   window.addInvBrand = function() { openInvInputModal('브랜드 추가', '브랜드명', '', '', function(n) { db.brands.push(n); db.inventory[n] = {}; saveDB(); renderInventory(); }); };
   window.addInvSpec = function() { openInvInputModal('규격 추가', '규격명', '', '', function(n) { var nk = normalizeSpecName(n); db.specs.push(nk); saveDB(); renderInventory(); }); };
   window.openInvInputModal = function(t, l, dv, ph, cb, it) { document.getElementById('invInputModalTitle').textContent = t; document.getElementById('invInputModalLabel').textContent = l; var i = document.getElementById('invInputModalValue'); i.type = it || 'text'; i.value = dv || ''; i.placeholder = ph || ''; invModalCallback = cb; document.getElementById('invInputModal').classList.remove('hidden'); pushModalHistory('invInputModal'); };
