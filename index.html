@@ -1065,12 +1065,12 @@
     <div class="card" style="padding:11px 12px; margin-bottom:12px; background:#eff6ff; border-color:#bfdbfe;">
       <div class="row-between" style="flex-wrap:wrap; gap:8px;">
         <div>
-          <div style="font-size:13px; font-weight:800; color:#1e3a8a;">📲 백그라운드 팝업 알림 & 이중 울림 방지</div>
-          <div class="muted" id="pushStatusText" style="color:#334155;">앱이 켜져 있을 때는 앱 알림음/음성만 울리고, 백그라운드에서만 푸시 알림이 뜹니다.</div>
+          <div style="font-size:13px; font-weight:800; color:#1e3a8a;">📲 백그라운드 푸시 알림 & 이중 울림 방지</div>
+          <div class="muted" id="pushStatusText" style="color:#334155;">앱이 켜져 있을 때는 앱 알림음/배너만 울리고, 꺼져 있을 때만 시스템 푸시가 뜹니다.</div>
         </div>
         <div style="display:flex; gap:6px;">
           <button type="button" class="btn btn-primary btn-sm" onclick="requestPopupNotificationPermission()">알림 허용</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="disablePopupNotification()">알림 해제</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="disablePopupNotification()">푸시 해제</button>
         </div>
       </div>
     </div>
@@ -1281,9 +1281,9 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   var priceSaveTimer = null;
   var SOUND_KEY = 'battery_jaengi_sound_v3';
   var CUSTOM_SOUND_KEY = 'battery_jaengi_custom_sounds_v2';
-  var POPUP_NOTIFY_KEY = 'battery_jaengi_popup_notify_v1';
-  var popupNotifyEnabled = (function() {
-    try { var v = localStorage.getItem(POPUP_NOTIFY_KEY); return v === null ? true : v === 'true'; }
+  var BG_PUSH_KEY = 'battery_jaengi_bg_push_v1';
+  var bgPushEnabled = (function() {
+    try { var v = localStorage.getItem(BG_PUSH_KEY); return v === null ? true : v === 'true'; }
     catch (e) { return true; }
   })();
   var swRegistration = null;
@@ -1326,7 +1326,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   window.addEventListener('load', clearPushNotifications);
 
   function initFcmPushToken() {
-    if (!currentUser || !('serviceWorker' in navigator) || !('Notification' in window)) return;
+    if (!bgPushEnabled || !currentUser || !('serviceWorker' in navigator) || !('Notification' in window)) return;
     if (typeof firebase === 'undefined' || !firebase.messaging || Notification.permission !== 'granted') return;
     try {
       if (!firebase.apps || !firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
@@ -1334,7 +1334,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       if (!fcmMessageBound && fcmMessaging.onMessage) {
         fcmMessageBound = true;
         fcmMessaging.onMessage(function(payload) {
-          if (!currentUser) return;
+          if (!currentUser || isAppForeground()) return;
           var n = (payload && payload.notification) || {}, d = (payload && payload.data) || {};
           showAppNotification(d.title || n.title || '⚡ 빳데리쟁이 알림', d.body || n.body || '', d.targetTab || 'orders', d.orderId || '', d.eventKey || 'newOrder', false);
         });
@@ -1401,29 +1401,42 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   function updatePushStatusText() {
     var el = document.getElementById('pushStatusText');
     if (!el) return;
-    if (!popupNotifyEnabled) { el.textContent = '🔕 팝업 알림이 해제되어 있습니다.'; el.style.color = '#64748b'; return; }
-    if (!('Notification' in window)) { el.textContent = '✅ 앱 내 상단 팝업 알림 활성 (중복 벨소리 없음)'; el.style.color = '#047857'; }
-    else if (Notification.permission === 'granted') { el.textContent = '✅ 팝업 허용됨 · 앱 활성 시 앱 설정음만 울립니다.'; el.style.color = '#047857'; }
-    else if (Notification.permission === 'denied') { el.textContent = '⚠️ 시스템 알림 차단됨 · 앱 내 팝업/알림음은 동작합니다.'; el.style.color = '#b91c1c'; }
-    else { el.textContent = '✅ 앱 내 팝업 활성 · [알림 허용]으로 백그라운드 푸시를 켜세요.'; el.style.color = '#047857'; }
+    if (!bgPushEnabled) {
+      el.textContent = '🔕 백그라운드 푸시 해제됨 · 앱 켜짐 시 상단 팝업/알림음은 정상 동작합니다.';
+      el.style.color = '#b45309';
+      return;
+    }
+    if (!('Notification' in window)) {
+      el.textContent = '✅ 앱 내 상단 팝업/알림음 활성';
+      el.style.color = '#047857';
+    } else if (Notification.permission === 'granted') {
+      el.textContent = '✅ 백그라운드 푸시 활성 · 앱 켜짐 시 앱 알림음만 1회 울립니다.';
+      el.style.color = '#047857';
+    } else if (Notification.permission === 'denied') {
+      el.textContent = '⚠️ 시스템 알림 차단됨 · 앱 내 팝업/알림음은 정상 동작합니다.';
+      el.style.color = '#b91c1c';
+    } else {
+      el.textContent = '✅ 앱 내 팝업 활성 · [알림 허용]으로 백그라운드 푸시를 켜세요.';
+      el.style.color = '#047857';
+    }
   }
   window.requestPopupNotificationPermission = function() {
-    popupNotifyEnabled = true;
-    try { localStorage.setItem(POPUP_NOTIFY_KEY, 'true'); } catch (e) {}
+    bgPushEnabled = true;
+    try { localStorage.setItem(BG_PUSH_KEY, 'true'); } catch (e) {}
     if (!('Notification' in window)) { updatePushStatusText(); showToast('앱 내 팝업 알림이 활성화되었습니다.'); return; }
     Notification.requestPermission().then(function(perm) {
       updatePushStatusText();
-      if (perm === 'granted') { initFcmPushToken(); showToast('팝업 알림이 활성화되었습니다.'); }
+      if (perm === 'granted') { initFcmPushToken(); showToast('백그라운드 푸시가 활성화되었습니다.'); }
       else showToast('시스템 알림 권한은 거부되었으나 앱 내 팝업은 유지됩니다.');
     }).catch(function() { updatePushStatusText(); });
   };
   window.disablePopupNotification = function() {
-    popupNotifyEnabled = false;
-    try { localStorage.setItem(POPUP_NOTIFY_KEY, 'false'); } catch (e) {}
+    bgPushEnabled = false;
+    try { localStorage.setItem(BG_PUSH_KEY, 'false'); } catch (e) {}
     if (currentUser) removeFcmPushToken(currentUser.id);
-    var banner = document.getElementById('topPopupBanner');
-    if (banner) banner.classList.add('hidden');
-    updatePushStatusText(); showToast('팝업 알림이 해제되었습니다.');
+    clearPushNotifications();
+    updatePushStatusText();
+    showToast('백그라운드 푸시가 해제되었습니다. (앱 켜짐 시 알림은 유지)');
   };
   window.previewDispatchSound = function(eventKey) { playDispatchSound(eventKey || 'newOrder', true); showToast('알림음 미리듣기 재생 중'); };
 
@@ -1611,8 +1624,10 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   function showAppNotification(title, body, targetTab, orderId, eventKey, showSystem) {
     if (!currentUser) return;
     var foreground = isAppForeground();
+    // 백그라운드일 때는 서버 FCM 푸시가 담당하므로 앱 내 중복 소리/배너 방지
+    if (!foreground) return;
+
     if (eventKey) playDispatchSound(eventKey);
-    if (!popupNotifyEnabled) return;
 
     var banner = document.getElementById('topPopupBanner');
     var tEl = document.getElementById('topPopupTitle');
@@ -1624,20 +1639,6 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
       banner.classList.remove('hidden');
       clearTimeout(showAppNotification._timer);
       showAppNotification._timer = setTimeout(function() { banner.classList.add('hidden'); }, 5500);
-    }
-
-    if (!foreground && showSystem !== false && 'Notification' in window && Notification.permission === 'granted' && swRegistration && swRegistration.showNotification) {
-      swRegistration.showNotification(title, {
-        body: body,
-        icon: './icon-192.png',
-        badge: './badge-96.png',
-        vibrate: [400, 120, 400],
-        tag: 'bbattery-single-alert',
-        renotify: true,
-        requireInteraction: true,
-        silent: false,
-        data: { targetTab: targetTab || 'orders', orderId: orderId || '' }
-      }).catch(function() {});
     }
   }
 
@@ -1856,7 +1857,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
                 }
                 notifyQueue.forEach(function(n) {
                   if (n.tab === 'drivers' && !hasPerm('approveDriver')) return;
-                  showAppNotification(n.title, n.body, n.tab, n.orderId, n.sound, true);
+                  showAppNotification(n.title, n.body, n.tab, n.orderId, n.sound, false);
                 });
               }
             }
