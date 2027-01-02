@@ -45,15 +45,20 @@ self.addEventListener('notificationclick', function(event) {
   var data = (event.notification && event.notification.data) || {};
   var targetTab = data.targetTab || 'orders';
   var orderId = data.orderId || '';
-  var targetUrl = new URL('./', self.location.origin).href;
-  var urlWithParams = targetUrl + '?tab=' + encodeURIComponent(targetTab) + (orderId ? '&orderId=' + encodeURIComponent(orderId) : '');
+
+  // 하위 경로(GitHub Pages 등) 404 방지를 위해 실제 SW scope 기준 사용
+  var baseUrl = (self.registration && self.registration.scope)
+    ? self.registration.scope
+    : new URL('./', self.location.href).href;
+  var sep = baseUrl.indexOf('?') === -1 ? '?' : '&';
+  var urlWithParams = baseUrl + sep + 'tab=' + encodeURIComponent(targetTab) + (orderId ? '&orderId=' + encodeURIComponent(orderId) : '');
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(clientList) {
       var payload = { type: 'OPEN_TAB', tab: targetTab, orderId: orderId };
       for (var i = 0; i < clientList.length; i++) {
         var client = clientList[i];
-        if (client.url.indexOf(self.location.origin) === 0 && 'focus' in client) {
+        if (client.url.indexOf(baseUrl) === 0 && 'focus' in client) {
           client.postMessage(payload);
           return client.focus();
         }
