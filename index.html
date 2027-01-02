@@ -1309,8 +1309,9 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
     }).then(function(ref) {
       return fetch(PUSH_DISPATCH_URL, {
         method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-        body: JSON.stringify({ docId: ref.id })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId: ref.id }),
+        keepalive: true
       });
     }).catch(function(e) { console.warn('push dispatch error:', e); });
   }
@@ -1339,7 +1340,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
           showAppNotification(d.title || n.title || '⚡ 빳데리쟁이 알림', d.body || n.body || '', d.targetTab || 'orders', d.orderId || '', d.eventKey || 'newOrder', false);
         });
       }
-      navigator.serviceWorker.register('./firebase-messaging-sw.js').then(function() { return navigator.serviceWorker.ready; })
+      navigator.serviceWorker.register('./firebase-messaging-sw.js', { scope: './' }).then(function() { return navigator.serviceWorker.ready; })
         .then(function(reg) { swRegistration = reg; return fcmMessaging.getToken({ vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: reg }); })
         .then(function(token) {
           if (token && firestoreDb && currentUser) {
@@ -1355,7 +1356,7 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
 
   function initNotificationServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('./firebase-messaging-sw.js').then(function(reg) { swRegistration = reg; clearPushNotifications(); }).catch(function() {});
+    navigator.serviceWorker.register('./firebase-messaging-sw.js', { scope: './' }).then(function(reg) { swRegistration = reg; clearPushNotifications(); }).catch(function() {});
   }
 
   var SOUND_EVENTS = [
@@ -1557,13 +1558,52 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   function speakDispatchVoice(text) {
     try {
       if (!('speechSynthesis' in window)) return;
-      window.speechSynthesis.cancel();
-      var utter = new SpeechSynthesisUtterance(text);
-      utter.lang = 'ko-KR';
-      utter.rate = 1.08;
-      utter.pitch = 1.05;
-      utter.volume = 1.0;
-      window.speechSynthesis.speak(utter);
+      var synth = window.speechSynthesis;
+      synth.cancel();
+
+      var doSpeak = function() {
+        var utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'ko-KR';
+        utter.rate = 1.12;   // 힘찬 느낌
+        utter.pitch = 0.62;  // 굵고 낮은 톤 (남성 음성이 없을 때 보정)
+        utter.volume = 1.0;
+
+        var voices = synth.getVoices() || [];
+        var koVoices = voices.filter(function(v) {
+          return v.lang && v.lang.toLowerCase().indexOf('ko') === 0;
+        });
+
+        var maleVoice = koVoices.find(function(v) {
+          var name = String(v.name || '').toLowerCase();
+          return (
+            name.indexOf('male') !== -1 ||
+            name.indexOf('남성') !== -1 ||
+            name.indexOf('injoon') !== -1 ||
+            name.indexOf('hyunsu') !== -1 ||
+            name.indexOf('minho') !== -1 ||
+            name.indexOf('donghyun') !== -1
+          );
+        });
+
+        if (maleVoice) {
+          utter.voice = maleVoice;
+          utter.pitch = 0.92;
+        } else if (koVoices.length > 0) {
+          utter.voice = koVoices[0];
+        }
+
+        synth.speak(utter);
+      };
+
+      if (synth.getVoices().length === 0 && 'onvoiceschanged' in synth) {
+        synth.onvoiceschanged = function() {
+          synth.onvoiceschanged = null;
+          doSpeak();
+        };
+        setTimeout(doSpeak, 150);
+      } else {
+        doSpeak();
+      }
     } catch (e) {}
   }
 
@@ -1624,7 +1664,6 @@ const PUSH_DISPATCH_URL = "https://asia-northeast3-bbatteryman-b0050.cloudfuncti
   function showAppNotification(title, body, targetTab, orderId, eventKey, showSystem) {
     if (!currentUser) return;
     var foreground = isAppForeground();
-    // 백그라운드일 때는 서버 FCM 푸시가 담당하므로 앱 내 중복 소리/배너 방지
     if (!foreground) return;
 
     if (eventKey) playDispatchSound(eventKey);
